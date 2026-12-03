@@ -1,0 +1,173 @@
+'use strict';
+// POST /api/remark-ai  { action: 'status' | 'suggest' | 'selftest', ... }
+// Edits Nursery-section teacher remarks with an AI service. Everything runs on the server.
+// IMPORTANT: this function never uses the Supabase master key. Every database check is made with the
+// CALLING USER'S OWN login token, so the database's row-level security decides what that person may touch.
+// Needs Vercel variables: SUPABASE_URL, SUPABASE_ANON_KEY (already set), AI_EDITOR_ENABLED=1, AI_PROVIDER=groq|gemini and that provider's
+// key and model: GROQ_API_KEY + GROQ_MODEL, or GEMINI_API_KEY + GEMINI_MODEL
+const { PROMPT_VERSION, buildPrompt } = require('./_lib/remark-prompt');
+const { generateJSON, config, AIError } = require('./_lib/ai-provider');
+const G = require('./_lib/remark-guard');
+
+const U = process.env.SUPABASE_URL, ANON = process.env.SUPABASE_ANON_KEY;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const enc = encodeURIComponent;
+
+const MSG = {
+  DISABLED: 'The AI editor has not been switched on yet. You can keep writing your remarks as usual.',
+  NOT_CONFIGURED: 'The AI editor is not set up yet. You can keep writing your remarks as usual.',
+  NOT_ALLOWED: 'You cannot use the AI editor for this pupil.',
+  NOT_AVAILABLE: 'The AI editor is only available for Playgroup, Pre-Nursery and Nursery classes.',
+  LOCKED: 'This class has been submitted, so remarks can no longer be changed.',
+  BAD_INPUT: 'Something was not right with that request. Please reload the page and try again.',
+  TOO_SHORT: 'Type your observation first (at least a few words), then use the AI editor.',
+  TOO_LONG: 'That remark is too long for the AI editor. Please shorten it.',
+  PERSONAL_DATA: 'Please take phone numbers, email addresses, dates and admission numbers out of the remark before using the AI editor.',
+  LIMIT_USER: 'You have used the AI editor a lot this hour. Please wait a little, or continue writing manually.',
+  LIMIT_DAY: 'The school has reached today’s limit for the AI editor. Please continue manually.',
+  TOO_FAST: 'Please wait a few seconds before asking again.',
+  QUOTA: 'The AI service is busy, or today’s free allowance has been used up. Please continue manually and try again later.',
+  UNAVAILABLE: 'The AI service is not available right now. Please continue manually and try again later.',
+  TIMEOUT: 'The AI service took too long to answer. Please try again, or continue manually.',
+  BAD_REPLY: 'The AI could not edit this remark safely. Please edit it yourself, or reword it and try again.',
+  UNSUPPORTED_CLAIM: 'The AI added something that was not in your remark, so its answer was thrown away. Please edit it yourself, or reword it and try again.',
+  TOO_DIFFERENT: 'The AI’s answer was too different from your remark, so it was thrown away. Please edit it yourself, or reword it and try again.',
+  BLOCKED: 'The AI service declined to edit this text. Please edit it yourself.',
+  SAVE_FAILED: 'The suggestion could not be recorded, so it was not shown. Please try again.',
+  UNAUTHORISED: 'Please log in again.'
+};
+const HTTP = { DISABLED: 503, NOT_CONFIGURED: 503, NOT_ALLOWED: 403, NOT_AVAILABLE: 403, LOCKED: 409, BAD_INPUT: 400, TOO_SHORT: 400, TOO_LONG: 400, PERSONAL_DATA: 400,
+  LIMIT_USER: 429, LIMIT_DAY: 429, TOO_FAST: 429, QUOTA: 429, UNAVAILABLE: 502, TIMEOUT: 504, BAD_REPLY: 502, UNSUPPORTED_CLAIM: 502, TOO_DIFFERENT: 502, BLOCKED: 502, SAVE_FAILED: 500, UNAUTHORISED: 401 };
+const PROVIDER_TO_USER = { AUTH: 'UNAVAILABLE', MODEL: 'UNAVAILABLE', NOT_CONFIGURED: 'NOT_CONFIGURED' };
+
+const recent = new Map();   // brief double-click guard (per server instance; the page also blocks double clicks)
+
+module.exports = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const fail = (code, extra) => res.status(HTTP[code] || 500).json({ ok: false, code, error: MSG[code] || MSG.UNAVAILABLE, ...(extra || {}) });
+  try {
+    if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'POST only' });
+    const site = req.headers['sec-fetch-site'];
+    if (site && !['same-origin', 'none'].includes(site)) return res.status(403).json({ ok: false, error: 'Request refused.' });
+    if (!U || !ANON) return res.status(500).json({ ok: false, error: 'Server is not configured.' });
+
+    // 1. who is calling? (checked with the Supabase login service)
+    const token = (req.headers.authorization || '').replace(/^Bearer /, '');
+    if (!token) return fail('UNAUTHORISED');
+    const who = await fetch(U + '/auth/v1/user', { headers: { apikey: ANON, Authorization: 'Bearer ' + token } });
+    if (!who.ok) return fail('UNAUTHORISED');
+    const me = await who.json();
+    if (!me || !UUID.test(me.id || '')) return fail('UNAUTHORISED');
+
+    // every database call below is made AS THE USER, so row-level security applies
+    const rest = (path, opt = {}) => fetch(U + '/rest/v1/' + path, { ...opt, headers: { apikey: ANON, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', ...(opt.headers || {}) } });
+    const get = async (path) => { const r = await rest(path); const j = await r.json().catch(() => null); if (!r.ok || !Array.isArray(j)) throw new Error('db'); return j; };
+
+    const prof = (await get('profiles?id=eq.' + enc(me.id) + '&select=role,active'))[0];
+    if (!prof || !prof.active) return fail('NOT_ALLOWED');
+    const isAdmin = prof.role === 'admin';
+
+    let b = req.body;
+    if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { return fail('BAD_INPUT'); } }
+    if (!b || typeof b !== 'object' || JSON.stringify(b).length > 6000) return fail('BAD_INPUT');
+
+    const enabled = process.env.AI_EDITOR_ENABLED === '1', cfg = config();
+    const logUse = (o) => rest('ai_usage', { method: 'POST', headers: { Prefer: 'return=minimal' }, body: JSON.stringify(o) }).catch(() => {});
+
+    if (b.action === 'status') return res.status(200).json({ ok: true, enabled, configured: cfg.configured, max_chars: G.maxChars() });
+
+    // ---- admin-only connection test (uses a fixed sample sentence, never pupil data) ----
+    if (b.action === 'selftest') {
+      if (!isAdmin) return fail('NOT_ALLOWED');
+      if (!cfg.configured) return res.status(200).json({ ok: false, code: 'NOT_CONFIGURED', hint: cfg.keyVar + ' and ' + cfg.modelVar + ' must both be set in Vercel (then redeploy). AI_PROVIDER is currently ' + cfg.provider + '.' });
+      const sample = 'the child is playing nicly with the toys and she count to ten';
+      const t0 = Date.now();
+      try {
+        const p = buildPrompt({ group: 'Nursery', mode: 'polish', text: sample });
+        const r = await generateJSON({ system: p.system, user: p.user, timeoutMs: 20000 });
+        const v = G.validateOutput(r.text, { mode: 'polish', group: 'Nursery', input: sample });
+        await logUse({ kind: 'selftest', ok: v.ok, code: v.ok ? null : v.code, model: r.model, tokens_in: r.tokensIn, tokens_out: r.tokensOut });
+        return res.status(200).json({ ok: v.ok, code: v.ok ? null : v.code, model: r.model, sample_in: sample, sample_out: v.ok ? v.edited : null, ms: Date.now() - t0, prompt_version: PROMPT_VERSION });
+      } catch (e) {
+        const code = e instanceof AIError ? e.code : 'UNAVAILABLE';
+        await logUse({ kind: 'selftest', ok: false, code });
+        const hints = { AUTH: 'The AI service rejected the key. Check ' + cfg.keyVar + '.', MODEL: 'The AI service does not know this model name. Check ' + cfg.modelVar + ' against the provider\'s current model list.', QUOTA: 'The free allowance is used up or too many requests were made. Try again later.', TIMEOUT: 'No answer within 20 seconds.', BLOCKED: 'The service blocked the sample text.', BAD_REPLY: 'The service answered, but not in the expected format.', UNAVAILABLE: 'The service could not be reached.' };
+        return res.status(200).json({ ok: false, code, hint: hints[code] || hints.UNAVAILABLE, ms: Date.now() - t0 });
+      }
+    }
+
+    if (b.action !== 'suggest') return fail('BAD_INPUT');
+
+    // 2. switched on and set up?
+    if (!enabled) return fail('DISABLED');
+    if (!cfg.configured) return fail('NOT_CONFIGURED');
+
+    // 3. validate the request
+    const mode = b.mode, field = b.field;
+    if (!['polish', 'rewrite'].includes(mode) || !['subject', 'general'].includes(field)) return fail('BAD_INPUT');
+    if (!UUID.test(String(b.pupil_id || '')) || !UUID.test(String(b.session_id || ''))) return fail('BAD_INPUT');
+    if (field === 'subject' && !UUID.test(String(b.subject_id || ''))) return fail('BAD_INPUT');
+    if (typeof b.text !== 'string') return fail('BAD_INPUT');
+    const text = G.cleanInput(b.text);
+    if (text.length < G.MIN_CHARS) return fail('TOO_SHORT');
+    if (text.length > G.maxChars()) return fail('TOO_LONG');
+
+    // 4. is this person allowed to touch this pupil? (row-level security answers; the class level comes from the database, never from the browser)
+    const ros = (await get('roster?pupil_id=eq.' + enc(b.pupil_id) + '&session_id=eq.' + enc(b.session_id) + '&status=eq.admitted&select=class_id,classes(level),pupils(full_name)'))[0];
+    if (!ros || !ros.classes || !ros.pupils) return fail('NOT_ALLOWED');
+    const group = G.levelGroup(ros.classes.level);
+    if (!group) return fail('NOT_AVAILABLE');
+    const sub = (await get('submissions?class_id=eq.' + enc(ros.class_id) + '&session_id=eq.' + enc(b.session_id) + '&select=status'))[0];
+    if (sub && sub.status !== 'draft') return fail('LOCKED');
+    let subjectName = null;
+    if (field === 'subject') {
+      const en = await get('pupil_subjects?pupil_id=eq.' + enc(b.pupil_id) + '&subject_id=eq.' + enc(b.subject_id) + '&session_id=eq.' + enc(b.session_id) + '&select=subject_id,subjects(name)');
+      if (!en[0]) return fail('BAD_INPUT');
+      subjectName = en[0].subjects && en[0].subjects.name;
+    }
+
+    // 5. nothing identifying may leave the server
+    if (G.findPersonalData(text)) return fail('PERSONAL_DATA');
+    const sent = G.deidentify(text, ros.pupils.full_name).text;
+
+    // 6. limits
+    const dupKey = [me.id, field, b.pupil_id, b.subject_id || '', mode, text].join('|'), now = Date.now();
+    for (const [k, t] of recent) if (now - t > 10000) recent.delete(k);
+    if (recent.has(dupKey) && now - recent.get(dupKey) < 4000) return fail('TOO_FAST');
+    recent.set(dupKey, now);
+    const cr = await rest('rpc/ai_usage_counts', { method: 'POST', body: '{}' });
+    const cj = await cr.json().catch(() => null);
+    const counts = Array.isArray(cj) ? cj[0] : cj;
+    if (!cr.ok || !counts) return fail('UNAVAILABLE');
+    if (counts.user_last_hour >= (Number(process.env.AI_HOURLY_LIMIT) || 30)) return fail('LIMIT_USER');
+    if (counts.school_last_day >= (Number(process.env.AI_DAILY_LIMIT) || 300)) return fail('LIMIT_DAY');
+
+    // 7. ask the AI, then check what came back
+    const p = buildPrompt({ group, mode, text: sent, subject: process.env.AI_SEND_SUBJECT === '1' ? subjectName : null });
+    let out;
+    try { out = await generateJSON({ system: p.system, user: p.user, timeoutMs: 20000 }); }
+    catch (e) {
+      const code = e instanceof AIError ? e.code : 'UNAVAILABLE';
+      console.error('remark-ai provider error:', code);
+      await logUse({ kind: 'suggest', ok: false, code });
+      return fail(PROVIDER_TO_USER[code] || code);
+    }
+    const v = G.validateOutput(out.text, { mode, group, input: sent });
+    if (!v.ok) { console.error('remark-ai rejected reply:', v.code); await logUse({ kind: 'suggest', ok: false, code: v.code, model: out.model, tokens_in: out.tokensIn, tokens_out: out.tokensOut }); return fail(v.code); }
+    const edited = G.restoreName(v.edited, ros.pupils.full_name);
+    if (edited.length > G.MAX_OUT + 40) return fail('BAD_REPLY');
+
+    // 8. record the suggestion (as the user), then answer the page
+    const row = { pupil_id: b.pupil_id, session_id: b.session_id, field, subject_id: field === 'subject' ? b.subject_id : null, mode, class_level: group,
+      original_text: text, suggested_text: edited, notes: v.notes || null, prompt_version: PROMPT_VERSION, model: out.model, tokens_in: out.tokensIn, tokens_out: out.tokensOut };
+    const ins = await rest('remark_suggestions', { method: 'POST', headers: { Prefer: 'return=representation' }, body: JSON.stringify(row) });
+    const ij = await ins.json().catch(() => null);
+    if (!ins.ok || !Array.isArray(ij) || !ij[0]) { await logUse({ kind: 'suggest', ok: false, code: 'SAVE_FAILED', model: out.model }); return fail('SAVE_FAILED'); }
+    await logUse({ kind: 'suggest', ok: true, model: out.model, tokens_in: out.tokensIn, tokens_out: out.tokensOut });
+    return res.status(200).json({ ok: true, id: ij[0].id, edited_remark: edited, editing_mode: mode, class_level: group, notes: v.notes || '', prompt_version: PROMPT_VERSION, model: out.model });
+  } catch (e) {
+    console.error('remark-ai error:', e && e.message);
+    return fail('UNAVAILABLE');
+  }
+};

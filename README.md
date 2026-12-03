@@ -189,3 +189,69 @@ Ready-made remarks offered to the class teacher and the proprietress are limited
 4. Supabase > Authentication > Sign In / Providers: switch off "Allow new users to sign up". Tick off the rest of the checklist in `SECURITY_AUDIT.md`.
 5. Teachers choose their term from a list (only the admin creates terms). Passwords are now at least 10 characters and typed in a masked box. New accounts made by the portal are approved automatically; an account made any other way (for example in the Supabase dashboard) must be approved with: `update profiles set active = true where email = 'THE-EMAIL';`
 6. If something looks broken after the push, open the browser console (F12) and send me the first red message. The new security policy blocks anything it does not recognise.
+
+## Update 10: AI remark editor for Nursery progress reports (branch `feature/ai-remark-editor`)
+**What it does:** under each Nursery remark box (per-subject remarks and general remarks) teachers get **Polish remark** (fix spelling, grammar, tenses, keep their wording) and **Rewrite remark** (one clear parent-friendly paragraph, no new facts). They see their original and the AI version side by side and choose **Accept**, **Edit** or **Reject**. Nothing is used unless the teacher accepts. It appears only for Playgroup, Pre-Nursery and Nursery classes. If the AI is off or unavailable, remark writing works exactly as before.
+
+**What changed (and what did not):** new `api/remark-ai.js`, `api/_lib/` (prompt, provider adapter, safety checks), `supabase/update-8-ai-remarks.sql` (two new tables only), `tests/`. In `app.js` 55 lines were added and 3 existing lines were changed only by inserting the AI panel; `style.css` only had rules added at the end. Score entry, grading, positions, report layouts, PDF printing, login and every other file are untouched.
+
+### Where the AI code is (file map)
+| File | What it is |
+|---|---|
+| `api/remark-ai.js` | The server endpoint: checks who is asking, which pupil, locked class, limits, removes the pupil's name, calls the AI, checks the answer, records it |
+| `api/_lib/remark-prompt.js` | **All prompt wording**, with a version stamp (`PROMPT_VERSION`) |
+| `api/_lib/ai-provider.js` | The provider switch: **Groq** and **Gemini** adapters. A new provider is one more function here |
+| `api/_lib/remark-guard.js` | Safety checks: level mapping, name removal, what the AI's reply must satisfy |
+| `app.js` (search for `AI remark editor`) | The screen: Polish / Rewrite buttons, review panel, Accept / Edit / Reject, admin test button |
+| `style.css` (last lines) | Styling of the panel |
+| `supabase/update-8-ai-remarks.sql` | The two new tables (`remark_suggestions`, `ai_usage`) |
+| `tests/` | `ai-unit.test.js`, `ai-endpoint.test.js` (plain `node`), `session.test.js` (needs `npm install jsdom@24`) |
+
+### Choose the AI service (one setting: `AI_PROVIDER`)
+**Option 1: Groq (recommended for the pilot).** Groq's free tier does not train on your data by default, and you can switch on Zero Data Retention yourself.
+1. Create an account at console.groq.com and make an API key (API Keys page).
+2. In the console's Data Controls / settings, switch **Zero Data Retention** on. Read Groq's current data page: its own documents are not fully consistent about default retention.
+3. On the Models page copy the exact ID of a current text model (a Llama-class instruct model or GPT-OSS is suitable for this job; names change, so check the page).
+4. Vercel variables: `AI_PROVIDER` = `groq`, `GROQ_API_KEY` = the key, `GROQ_MODEL` = the model ID, `AI_EDITOR_ENABLED` = `1`.
+
+**Option 2: Google Gemini.**
+1. Google AI Studio (aistudio.google.com) > **Get API key**. Copy the exact ID of a small Flash or Flash-Lite model that your account lists for the free tier.
+2. Vercel variables: `AI_PROVIDER` = `gemini` (or leave it unset), `GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_EDITOR_ENABLED` = `1`.
+
+Either way: tick **Preview** first (Production later), mark keys **Sensitive**, then redeploy. Optional for both: `AI_HOURLY_LIMIT` (default 30 per teacher), `AI_DAILY_LIMIT` (default 300 for the school), `AI_MAX_CHARS` (default 800), `AI_SEND_SUBJECT` = `1` to also send the subject name.
+
+**Check it:** log in as admin, open **Remark bank**, press **Test the AI connection**. It sends a made-up sentence (no pupil data) and says in plain words what is wrong if anything is. To compare providers, run the pilot with one, then change `AI_PROVIDER` and the matching key/model and run the same real notes again.
+
+### Free tier: read this before real use
+**Groq:** a free tier exists with its own per-model limits (shown in the Groq console); when it runs out teachers see the same friendly message. **Gemini:**
+- Google's own pricing page says that on the **free tier your content may be used to improve Google's products**; on the paid tier it is not. The portal removes the pupil's own name before sending and refuses phone numbers, emails, dates and admission numbers, but the observations themselves still go to Google, and a nickname or another child's name could slip through.
+- Decide as a school (proprietress sign-off), tell parents, and consider the Nigeria Data Protection Act (the text is processed abroad). To switch to the paid tier later, enable billing on the **same** Google project: nothing in the portal changes.
+- Google does not publish the free per-model limits in its documentation (they appear inside your AI Studio account) and the daily allowance resets at midnight Pacific time. When it runs out teachers see a friendly message and carry on manually.
+
+### Deploy and roll back
+1. **Back up first:** Excel export from the portal (Excel data tab) and a Supabase backup. Previews use the same database as production.
+2. `git checkout -b feature/ai-remark-editor`, copy in the new and changed files (`api/remark-ai.js`, `api/_lib/*`, `app.js`, `style.css`, `supabase/update-8-ai-remarks.sql`, `tests/*`, `README.md`, `SECURITY_AUDIT.md`), commit and push the branch. Vercel makes a preview link.
+3. Run `update-8-ai-remarks.sql` once in the Supabase SQL Editor (additive: two new tables).
+4. Add the variables to **Preview**, redeploy the preview, run the connection test, then the acceptance list below.
+5. When satisfied: merge to `main`, add the same variables to **Production**.
+6. **Rollback:** set `AI_EDITOR_ENABLED` to `0` (instant, no redeploy needed for the buttons to vanish after a refresh), or revert the merge. To remove the data: `drop table remark_suggestions, ai_usage; drop function ai_usage_counts(), purge_ai_suggestions(int);` Existing remarks are never affected.
+
+### Tests
+Run with plain `node` (no packages): `node tests/ai-unit.test.js` (50 checks: prompt, privacy, safety checks, Gemini and Groq handling) and `node tests/ai-endpoint.test.js` (55 checks: who may use it, locked classes, limits, failures, audit record, both providers, master key never used).
+
+**Needs you, on the preview link with your key (cannot be done without it):** (1)-(4) a teacher in Playgroup, Pre-Nursery and Nursery tries Polish and Rewrite on real rough notes and confirms meaning is kept and nothing is invented; (11) remove `GEMINI_API_KEY` and confirm the friendly message; (12) set a wrong `GEMINI_MODEL` and confirm manual writing still works; then Accept, Edit, Reject on a real pupil and confirm the remark and the printed progress report.
+
+### Known limitations
+- The checks on the AI's reply (no new numbers, no new diagnostic words, wording stays close, name placeholder intact) are safety nets, not proof. The teacher's review is the real control.
+- Google's request format and model names change; the adapter is isolated in `api/_lib/ai-provider.js` and tries a simpler request form automatically if one is rejected.
+- Suggestion history is stored (`remark_suggestions`) but there is no screen to read it yet; use the Supabase Table Editor. `select purge_ai_suggestions(365);` removes history older than a year.
+- Results are not cached on purpose (teachers can ask again). Typing speed and saving are unchanged.
+
+## Update 11: closing the browser now ends the login
+**What you saw:** the login was kept in the browser's permanent storage, so after closing and reopening the browser you were still in until the 30-minute inactivity limit ran out. That was the design of the earlier versions, not a fault, but it is wrong for shared school computers.
+**Now:** the login is kept only for the life of the browser window or tab. Closing the browser ends it, and reopening goes straight to the login page. A login saved by an earlier version is wiped the first time the new page loads (everyone logs in once more after the update). The 30-minute inactivity logout still applies while the browser is open.
+**Good to know:**
+- Opening the portal in a **new tab** asks for a login again (each tab has its own login). Reloading the same tab keeps you in.
+- Some browsers restore the previous tabs when they restart ("continue where you left off" in Chrome). A restored tab can still be logged in until the 30-minute inactivity limit, so switch that browser setting off on shared computers.
+- To go back to the old behaviour, add `KEEP_LOGIN: true` to `config.js`. Change the inactivity time with `IDLE_MINUTES`.
+- Tested with the real Supabase library: after logging in, the login is in session storage and nothing is left in permanent storage; a fresh browser session shows the login page (`tests/session.test.js`).

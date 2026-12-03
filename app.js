@@ -1,7 +1,9 @@
 (function(){if(!window.fetch)return;const f=window.fetch.bind(window);let n=0;window.fetch=function(){n++;document.body.classList.add('busy');return f.apply(null,arguments).finally(()=>{if(--n<=0){n=0;document.body.classList.remove('busy')}})}})();
 const C=window.APP_CONFIG;C.POWERED_BY=C.POWERED_BY||'Business Labs Software and Technology';C.TECH_SUPPORT=C.TECH_SUPPORT||'09053903530';(function(){try{const p=JSON.parse(atob(String(C.SUPABASE_ANON_KEY).split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
  if(p&&p.role==='service_role'){document.body.innerHTML='<div style="font:16px system-ui;padding:24px;max-width:640px;margin:40px auto;border:3px solid #b3261e;border-radius:12px"><h2 style="color:#b3261e">Security problem: stop</h2><p>config.js contains the secret <b>service_role</b> key, which gives complete access to every record. Remove it from config.js and from GitHub now, put the public <b>anon</b> key there instead, and replace (rotate) the service_role key in Supabase.</p></div>';throw new Error('service_role key in config.js')}}catch(e){if(/service_role/.test(e.message))throw e}})();
-const sb=supabase.createClient(C.SUPABASE_URL,C.SUPABASE_ANON_KEY);
+// The login lives only as long as the browser tab/window: closing the browser ends it (set KEEP_LOGIN: true in config.js to keep the old behaviour).
+try{if(!C.KEEP_LOGIN)Object.keys(localStorage).filter(k=>/^sb-.+-auth-token/.test(k)).forEach(k=>localStorage.removeItem(k))}catch(e){}   // wipe any login left in permanent storage by earlier versions
+const sb=supabase.createClient(C.SUPABASE_URL,C.SUPABASE_ANON_KEY,{auth:{storage:C.KEEP_LOGIN?window.localStorage:window.sessionStorage}});
 try{const l=document.createElement('link');l.rel='preconnect';l.href=C.SUPABASE_URL;document.head.appendChild(l)}catch(e){}
 const $=s=>document.querySelector(s),app=$('#app');
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -199,14 +201,14 @@ function tProg(){if(needSetup())return needSetup();const d=T.d,L=locked();T.subj
  const ps=d.pupils.filter(p=>d.E[p.id+'|'+T.subj]);
  return`<div class="card"><h2>Subject remarks (progress report)</h2><div class="row"><div><label for="sj">Subject</label><select id="sj" data-ch="subj">${opts(d.subjects.map(s=>({v:s.id,t:s.name})),T.subj)}</select></div>
  <div><p class="mu">Type your own observation for each pupil. The British English check under each box helps with spelling and grammar. <b id="st"></b>${L?'<br><span class="no">Locked: results submitted.</span>':''}</p></div></div>
- ${ps.length?ps.map(p=>`<div class="pup"><b>${esc(p.full_name)}</b><textarea rows="2" data-in="prog" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" ${L?'disabled':''} aria-label="Remark for ${esc(p.full_name)}">${esc(d.PR[p.id+'|'+T.subj]||'')}</textarea><div class="chk"></div></div>`).join(''):'<p class="mu">No pupil has this subject ticked yet (step 3).</p>'}</div>`}
+ ${ps.length?ps.map(p=>`<div class="pup"><b>${esc(p.full_name)}</b><textarea rows="2" data-in="prog" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" ${L?'disabled':''} aria-label="Remark for ${esc(p.full_name)}">${esc(d.PR[p.id+'|'+T.subj]||'')}</textarea><div class="chk"></div>${aiBlock(p.id,'subject',T.subj)}</div>`).join(''):'<p class="mu">No pupil has this subject ticked yet (step 3).</p>'}</div>`}
 function tRemarks(){if(needSetup())return needSetup();const d=T.d,L=locked(),nur=sectionOf(d.level)==='Nursery';
  const att=(r)=>`<div class="row"><div><label>Days present (optional)</label><input type="number" min="0" data-in="rem" data-p="${r.p}" data-f="days_present" value="${r.v.days_present==null?'':r.v.days_present}" ${L?'disabled':''}></div>
  <div><label>Days school opened (optional)</label><input type="number" min="0" data-in="rem" data-p="${r.p}" data-f="days_open" value="${r.v.days_open==null?'':r.v.days_open}" ${L?'disabled':''}></div></div>`;
  return`<div class="card"><h2>${nur?'General remarks':'Class teacher’s remarks'}</h2><p class="mu">${nur?'General remarks are compulsory. Appearance, weight, height and attendance are optional.':'Remarks are compulsory. Attendance and behaviour are optional.'} The proprietress’s remark, fees and signature are added by the admin.</p>
  ${L||nur?'':'<p><button data-act="suggest" data-kind="teacher">Suggest remarks for pupils without one</button> <span class="mu">based on each pupil’s average; you can edit any remark.</span></p>'}
  ${d.pupils.map(p=>{const r=d.R[p.id]||{},b=r.behaviour||{};return`<div class="pup"><b>${esc(p.full_name)}</b>
- <label>${nur?'General remarks':'Class teacher’s remark'}</label>${nur?'':`<select data-ch="pick" data-kind="teacher" ${L?'disabled':''}>${bankOpts('teacher',avgOf(d,p),false)}</select>`}<textarea rows="2" data-in="rem" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" data-f="teacher_remark" ${L?'disabled':''} style="margin-top:6px">${esc(r.teacher_remark)}</textarea><div class="chk"></div>
+ <label>${nur?'General remarks':'Class teacher’s remark'}</label>${nur?'':`<select data-ch="pick" data-kind="teacher" ${L?'disabled':''}>${bankOpts('teacher',avgOf(d,p),false)}</select>`}<textarea rows="2" data-in="rem" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" data-f="teacher_remark" ${L?'disabled':''} style="margin-top:6px">${esc(r.teacher_remark)}</textarea><div class="chk"></div>${nur?aiBlock(p.id,'general',''):''}
  ${nur?`<div class="row"><div><label>Appearance (optional)</label><input data-in="rem" data-p="${p.id}" data-f="appearance" value="${esc(r.appearance)}" ${L?'disabled':''}></div><div><label>Weight, e.g. 15 kg (optional)</label><input data-in="rem" data-p="${p.id}" data-f="weight" value="${esc(r.weight)}" ${L?'disabled':''}></div><div><label>Height, e.g. 98 cm (optional)</label><input data-in="rem" data-p="${p.id}" data-f="height" value="${esc(r.height)}" ${L?'disabled':''}></div></div>`:''}
  ${att({p:p.id,v:r})}
  ${nur?'':`<div class="row">${BEH.map(k=>`<div><label>${k} (optional)</label><select data-ch="beh" data-p="${p.id}" data-k="${k}" ${L?'disabled':''}>${opts(RATE.map(x=>({v:x,t:x||'–'})),b[k]||'')}</select></div>`).join('')}</div>`}</div>`}).join('')}</div>`}
@@ -483,7 +485,7 @@ function aSig(){return`<div class="card"><h2>Proprietress’s signature</h2><p c
  <label for="ps">Choose image</label><input id="ps" type="file" accept="image/png,image/jpeg" data-ch="upsig" data-who="prop">${D.psig?'<p><button data-act="rmpsig">Remove signature</button></p>':''}</div>
  <div class="card"><h3>Class teachers’ signatures</h3><p class="mu">Teachers sign themselves (cursive) from their own screen. To add a teacher’s paper signature instead, open <b>Reports &amp; PINs</b>, choose the class and use “Add the teacher’s signed image”.</p></div>`}
 function aBank(){const bands=['','A','B+','B','C','D','E'].map(x=>({v:x,t:x||'Any grade'}));
- return['teacher','proprietress'].map(k=>`<div class="card"><h2>${k==='teacher'?'Class teacher’s':'Proprietress’s'} ready-made remarks</h2><div class="scroll"><table><tr><th>Remark</th><th>Best for</th><th>In use</th></tr>
+ return `<div class="card"><h2>AI remark editor (Nursery section)</h2><p class="mu">Helps Nursery teachers correct spelling, grammar and tenses in their observations. Teachers always review the suggestion before it is used. It is switched on in Vercel (AI_EDITOR_ENABLED=1) with the Google key and model name.</p><p><button data-act="aitest">Test the AI connection</button></p><div id="aitestout" class="mu" role="status"></div></div>`+['teacher','proprietress'].map(k=>`<div class="card"><h2>${k==='teacher'?'Class teacher’s':'Proprietress’s'} ready-made remarks</h2><div class="scroll"><table><tr><th>Remark</th><th>Best for</th><th>In use</th></tr>
  ${D.bank.filter(b=>b.kind===k).sort((a,b)=>a.sort-b.sort).map(b=>`<tr><td style="min-width:260px"><input data-ch="bktext" data-id="${b.id}" value="${esc(b.text)}"></td><td><select data-ch="bkband" data-id="${b.id}">${opts(bands,b.band||'')}</select></td><td><input type="checkbox" data-ch="bkact" data-id="${b.id}" ${b.active?'checked':''}></td></tr>`).join('')}</table></div>
  <div class="row"><div><label>Add a remark</label><input id="nb${k}"></div><div><label>Best for</label><select id="nbb${k}">${opts(bands,'')}</select></div><div><button class="p" data-act="addbank" data-k="${k}">Add remark</button></div></div></div>`).join('')+'<p class="mu">For Primary classes, teachers and the proprietress are offered only the remarks that match the pupil’s <b>Grand total grade</b> (the grade in the last row of the report card’s Grade column). Remarks marked “Any grade” are offered for Nursery progress reports. Make sure each grade has a few remarks. Edits save when you leave the box. Remarks are switched off, not deleted, so old reports are never changed. Pupils’ saved remarks stay as they were written.</p>'}
 function fitReports(){const PH=(297-36)*96/25.4*0.985;
@@ -507,6 +509,40 @@ async function reload(){if(ME.role==='admin')await aLoad();else await tInit()}
 function askPassword(msg){return new Promise(res=>{const d=document.createElement('dialog');if(!d.showModal){res(prompt(msg));return}
  d.innerHTML=`<form method="dialog"><p>${esc(msg)}</p><input type="password" autocomplete="new-password" minlength="10" aria-label="Password"><p class="mu">At least 10 characters.</p><div class="row"><button value="cancel">Cancel</button><button class="p" value="ok">OK</button></div></form>`;
  document.body.appendChild(d);const i=d.querySelector('input');d.addEventListener('close',()=>{const v=d.returnValue==='ok'?i.value:null;d.remove();res(v)});d.showModal();i.focus()})}
+/* ---------- AI remark editor (Nursery section only). Server does the AI work; the teacher decides. ---------- */
+const AI={st:undefined};
+const aiKey=(p,f,s)=>p+'|'+f+'|'+(s||'');
+async function aiCall(body){const {data:{session}}=await sb.auth.getSession(),ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),30000);
+ try{const r=await fetch('/api/remark-ai',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+(session&&session.access_token)},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>null);return j||{ok:false,error:'The AI editor did not answer properly. Please continue writing manually.'}}finally{clearTimeout(tm)}}
+async function aiStatus(){if(AI.st!==undefined)return;AI.st=null;try{const r=await aiCall({action:'status'});AI.st=r&&r.ok?r:false}catch(e){AI.st=false}document.querySelectorAll('.ai').forEach(aiPaint)}
+function aiField(p,f){return[...document.querySelectorAll('textarea')].find(t=>t.dataset.p===p&&(f==='subject'?t.dataset.in==='prog':t.dataset.f==='teacher_remark'))}
+function aiInner(p,f,s){
+ if(AI.st===undefined){aiStatus();return''}
+ if(!AI.st||!AI.st.enabled)return'';
+ if(!AI.st.configured)return'<p class="mu">AI editing is not set up yet. You can keep writing your remarks as usual.</p>';
+ const key=aiKey(p,f,s),st=T.ai&&T.ai[key],busy=st&&st.status==='loading',dis=(locked()||busy)?'disabled':'',at=`data-p="${esc(p)}" data-f="${esc(f)}" data-s="${esc(s||'')}"`;
+ const btns=`<div class="bar-btns"><button data-act="aigo" data-m="polish" ${at} ${dis}>Polish remark</button><button data-act="aigo" data-m="rewrite" ${at} ${dis}>Rewrite remark</button></div><p class="mu">The AI only tidies what you wrote. You decide what is used. Do not type phone numbers or other people’s names.</p>`;
+ if(!st)return btns;
+ if(st.status==='loading')return btns+'<p class="mu" role="status">Working on it… this can take up to 20 seconds. Your own text is unchanged.</p>';
+ if(st.status==='error')return btns+`<p class="no" role="alert">${esc(st.msg)}</p>`;
+ if(st.status==='done')return btns+`<p class="ok" role="status">${esc(st.msg)}</p>`;
+ const mode=st.mode==='rewrite'?'Rewritten':'Polished';
+ return btns+`<div class="cols"><div><h4>Your original</h4><div class="box">${esc(st.orig)}</div></div>
+ <div><h4>${mode} by the AI${st.editing?' (you are editing it)':''}</h4>${st.editing?`<textarea rows="4" data-in="aiedit" data-chk spellcheck="true" lang="en-GB" ${at} aria-label="Edit the suggestion">${esc(st.edit)}</textarea><div class="chk"></div>`:`<div class="box sug">${esc(st.sug)}</div>`}</div></div>
+ ${st.notes?`<p class="note">${esc(st.notes)}</p>`:''}
+ <div class="bar-btns">${st.editing?`<button class="p" data-act="aiuse" ${at}>Use this version</button><button data-act="aicancel" ${at}>Cancel editing</button>`:`<button class="p" data-act="aiaccept" ${at}>Accept</button><button data-act="aiedit" ${at}>Edit</button><button data-act="aireject" ${at}>Reject</button>`}</div>`}
+const aiBlock=(p,f,s)=>`<div class="ai" data-p="${esc(p)}" data-f="${esc(f)}" data-s="${esc(s||'')}">${aiInner(p,f,s)}</div>`;
+function aiPaint(el){el.innerHTML=aiInner(el.dataset.p,el.dataset.f,el.dataset.s);el.querySelectorAll('[data-chk]').forEach(showChk)}
+function aiPaintKey(key){document.querySelectorAll('.ai').forEach(el=>{if(aiKey(el.dataset.p,el.dataset.f,el.dataset.s)===key)aiPaint(el)})}
+function aiDecide(key,status,text){const st=T.ai[key];if(!st||!st.id)return;const upd=status==='rejected'?{status}:{status,final_text:text};
+ Promise.resolve(sb.from('remark_suggestions').update(upd).eq('id',st.id)).catch(()=>{})}
+function aiApply(b,useEdit){const {p,f,s}=b.dataset,key=aiKey(p,f,s),st=T.ai[key],ta=aiField(p,f);if(!st||st.status!=='ready'||!ta||locked())return;
+ const text=(useEdit?st.edit:st.sug).trim();if(!text)return;
+ if(ta.value.trim()!==(st.orig||'').trim()&&!confirm('You changed the remark after asking for the suggestion. Replace what you have now with this version?'))return;
+ ta.value=text;ta.dispatchEvent(new Event('input',{bubbles:true}));   // the normal save path stores it
+ aiDecide(key,text===st.sug?'accepted':'edited',text);
+ T.ai[key]={status:'done',msg:'Done. The remark has been updated. The AI version and your original are kept in the history.'};aiPaintKey(key)}
 function parsePupilLines(text){const names=[],dobs=[];for(const ln of text.split('\n').map(x=>x.trim()).filter(Boolean)){const i=ln.lastIndexOf(',');let name=ln,dob='';
  if(i>0){const tail=ln.slice(i+1),d=pd(tail);if(d){dob=d;name=ln.slice(0,i).trim()}else if(/\d/.test(tail))throw new Error('Check the date of birth on this line: '+ln+' (use dd/mm/yyyy)')}
  names.push(name);dobs.push(dob)}return{names,dobs}}
@@ -568,6 +604,23 @@ const ACT={
  async rsadd(){let r;try{r=parsePupilLines($('#rnm').value)}catch(e){return flash(e.message,true)}if(!r.names.length)return;
   await q(sb.rpc('add_pupils',{c:val('rac'),s:S.rs.to,names:r.names,dobs:r.dobs}));await aOver();await rsLoad();flash(r.names.length+' pupil(s) added and waiting for the class teacher to admit them.')},
  async rsadmitc(b){await q(sb.from('roster').update({status:'admitted'}).eq('session_id',S.rs.to).eq('class_id',b.dataset.id).eq('status','pending'));await aOver();await rsLoad();flash('Waiting pupils admitted.')},
+ async aigo(b){const {p,f,s,m}=b.dataset,key=aiKey(p,f,s);T.ai=T.ai||{};if(locked())return;const cur=T.ai[key];if(cur&&cur.status==='loading')return;
+  const ta=aiField(p,f);if(!ta)return;const text=ta.value.trim();
+  if(text.length<3){T.ai[key]={status:'error',msg:'Type your observation first (at least a few words), then use the AI editor.'};return aiPaintKey(key)}
+  T.ai[key]={status:'loading',mode:m,orig:ta.value};aiPaintKey(key);
+  try{const r=await aiCall({action:'suggest',pupil_id:p,session_id:T.sid,field:f,subject_id:f==='subject'?s:undefined,mode:m,text:ta.value});
+   T.ai[key]=r.ok?{status:'ready',mode:m,orig:ta.value,sug:r.edited_remark,edit:r.edited_remark,id:r.id,notes:r.notes||'',editing:false}:{status:'error',msg:r.error||'The AI editor could not help this time. Please continue writing manually.'}}
+  catch(e){T.ai[key]={status:'error',msg:'The AI editor could not be reached. Please continue writing manually.'}}
+  aiPaintKey(key)},
+ aiaccept(b){aiApply(b,false)},
+ aiuse(b){aiApply(b,true)},
+ aiedit(b){const key=aiKey(b.dataset.p,b.dataset.f,b.dataset.s),st=T.ai[key];if(st&&st.status==='ready'){st.editing=true;aiPaintKey(key)}},
+ aicancel(b){const key=aiKey(b.dataset.p,b.dataset.f,b.dataset.s),st=T.ai[key];if(st&&st.status==='ready'){st.editing=false;st.edit=st.sug;aiPaintKey(key)}},
+ aireject(b){const key=aiKey(b.dataset.p,b.dataset.f,b.dataset.s);aiDecide(key,'rejected');delete T.ai[key];aiPaintKey(key)},
+ async aitest(){const out=document.getElementById('aitestout');if(out)out.textContent='Testing…';
+  try{const s=await aiCall({action:'status'}),r=await aiCall({action:'selftest'});
+   const lines=['Switched on (AI_EDITOR_ENABLED): '+(s&&s.enabled?'yes':'NO'),'Key and model set up: '+(s&&s.configured?'yes':'NO'),r.ok?('Test edit worked with model '+r.model+' in '+r.ms+' ms. Sample in: “'+r.sample_in+'” Sample out: “'+r.sample_out+'”'):('Test failed ('+(r.code||'error')+'): '+(r.hint||r.error||'no detail'))];
+   if(out)out.innerHTML=lines.map(x=>'<p>'+esc(x)+'</p>').join('')}catch(e){if(out)out.textContent='The test could not run: '+e.message}},
  async sign(){const n=val('sgn');if(!n)return flash('Type the name to sign with.',true);await q(sb.from('teacher_signatures').upsert({class_id:D.my.id,session_id:T.sid,typed_name:n},{onConflict:'class_id,session_id'}));await tInit();flash('Signed.')},
  async rmsig(){await q(sb.from('teacher_signatures').update({image:null}).eq('class_id',S.acls).eq('session_id',S.asid));await aLoad();flash('Signature image removed.')},
  async rmpsig(){await q(sb.from('settings').delete().eq('key','proprietress_signature'));D.psig='';flash('Signature removed.')},
@@ -618,6 +671,7 @@ const IN={
   tr.querySelector('.tot').textContent=ok?fx(num(r.ca+r.exam)):'–';tr.querySelector('.gr').textContent=ok?grade(num(r.ca+r.exam)):'–';$('#st').textContent='…';
   later(k,async()=>{const {error}=await sb.from('scores').upsert({pupil_id:p,subject_id:T.subj,session_id:T.sid,ca:r.ca,exam:r.exam,updated_by:ME.id},{onConflict:'pupil_id,session_id,subject_id'});
    const s=$('#st');if(s)s.textContent=error?'Not saved: '+error.message:'Saved ✓'})},
+ aiedit(t){const st=T.ai&&T.ai[aiKey(t.dataset.p,t.dataset.f,t.dataset.s)];if(st)st.edit=t.value},
  prog(t){const p=t.dataset.p,k=p+'|'+T.subj,v=t.value;T.d.PR[k]=v;$('#st').textContent='…';
   later(k,async()=>{const {error}=await sb.from('progress_remarks').upsert({pupil_id:p,subject_id:T.subj,session_id:T.sid,remark:v,updated_by:ME.id},{onConflict:'pupil_id,subject_id,session_id'});
    const s=$('#st');if(s)s.textContent=error?'Not saved: '+error.message:'Saved ✓'})},

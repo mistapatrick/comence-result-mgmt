@@ -80,3 +80,23 @@ Severity is my judgement for a school holding children's records. "Fixed" means 
 
 ## 5. What is not covered
 This audit did not test your live Supabase and Vercel settings, the content security policy in real browsers, mobile devices, or network-level attacks, and it is not a professional penetration test. Before selling the system to other schools, commission an independent penetration test and a data protection review.
+
+## Addendum: AI remark editor (Nursery section)
+Design review of the new feature before release (tests: 38 + 48 automated checks run, plus screen tests; see README "Update 10").
+| Area | Result |
+|---|---|
+| API key | Stored only in a Vercel variable; read only by `api/remark-ai.js`; sent to Google only as a request header. A scan shows no trace of it, or of Google's address, in anything the browser can download. |
+| Database access | The endpoint never uses the Supabase master key. Every check (is this your class, is the class locked, does the pupil take the subject) runs with the **teacher's own login token**, so row-level security decides. The class level is read from the database, never trusted from the browser. |
+| Who can use it | Approved staff only; Nursery-section classes only (Primary pupils are refused by the server, not just hidden); never for submitted classes. |
+| Child data sent | Only the remark text, class group and mode. The pupil's own name is replaced by a placeholder and restored afterwards. Emails, phone numbers, links, dates and admission numbers are refused before anything is sent. |
+| Prompt injection | Teacher text is delimited and declared to be text only; the AI has no tools; its reply must be strict JSON; replies with new numbers, new diagnostic words, markup, wrong placeholders or unrelated content are thrown away. Output is always shown as plain text. |
+| Abuse and cost | Per-teacher hourly cap, whole-school daily cap, double-click and repeat guard, 800-character input limit, 20-second timeout. |
+| Accountability | Every suggestion is recorded (original, suggestion, decision, prompt version, model, tokens). Every request, successful or not, is in `ai_usage`. |
+| New tables | Row-level security on; teachers see only their own class; teachers can record only the decision on a suggestion, never alter its text or history; the public role has no access. |
+| Residual risk (medium) | **Free-tier terms:** Google may use free-tier content to improve its products. Mitigated by name removal and warnings, but the school must accept or switch to the paid tier. |
+| Residual risk (low) | AI can still soften or alter meaning in ways the automatic checks cannot see; the teacher's approval is the control. A nickname or another child's name typed into a remark is not detected. |
+
+| Area (added later) | Result |
+|---|---|
+| Provider choice | Groq and Gemini sit behind one adapter. Both calls are server-side only, key in a header, same name removal, same checks and limits. Groq's free tier does not train on data by default (confirm in its current terms and switch on Zero Data Retention); Gemini's free tier may be used by Google to improve its products. |
+| Login lifetime (changed) | The login now lives in session storage, so closing the browser ends it, and old permanent logins are wiped. This closes the "reopen the browser and still be in" gap on shared computers. Browsers that restore tabs on restart can still keep a tab logged in until the 30-minute inactivity limit. |
