@@ -25,7 +25,7 @@ const MSG = {
   PERSONAL_DATA: 'Please take phone numbers, email addresses, dates and admission numbers out of the remark before using the AI editor.',
   LIMIT_USER: 'You have used the AI editor a lot this hour. Please wait a little, or continue writing manually.',
   LIMIT_DAY: 'The school has reached today’s limit for the AI editor. Please continue manually.',
-  TOO_FAST: 'Please wait a few seconds before asking again.',
+  TOO_FAST: 'Please wait a few seconds, then try again.',
   QUOTA: 'The AI service is busy, or today’s free allowance has been used up. Please continue manually and try again later.',
   UNAVAILABLE: 'The AI service is not available right now. Please continue manually and try again later.',
   TIMEOUT: 'The AI service took too long to answer. Please try again, or continue manually.',
@@ -166,7 +166,7 @@ module.exports = async (req, res) => {
     }
     if (G.sameText(v.edited, sent)) v.notes = ((v.notes ? v.notes + ' ' : '') + 'The AI found nothing to correct in this remark.').slice(0, 390);
     out.tokensIn = tokensIn || null; out.tokensOut = tokensOut || null;
-    const edited = G.restoreName(v.edited, ros.pupils.full_name);
+    const edited = G.restoreName(G.useName(v.edited), ros.pupils.full_name);   // always the first name, never "the child"
     if (edited.length > G.MAX_OUT + 40) return fail('BAD_REPLY');
 
     // 8. record the suggestion (as the user), then answer the page

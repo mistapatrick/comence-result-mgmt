@@ -41,6 +41,10 @@ function deidentify(text, fullName) {
   out = out.replace(/\[CHILD\](?:[\s\-]+\[CHILD\])+/g, '[CHILD]');
   return { text: out, replaced };
 }
+// The AI is told to use the name, but if it still writes "the child" or "this pupil", put the name there instead.
+function useName(text) {
+  return String(text).replace(/\b(the|this|your)\s+(child|pupil)\b/gi, '[CHILD]');
+}
 function restoreName(text, fullName) {
   const first = nameTokens(fullName)[0] || 'the child';
   return text.replace(/\[CHILD\]/g, first);
@@ -113,4 +117,4 @@ function validateOutput(rawText, ctx) {
   return { ok: true, edited: out, notes: notes.join(' ').slice(0, 390), similarity: sim };
 }
 
-module.exports = { MIN_CHARS, maxChars, MAX_OUT, levelGroup, cleanInput, findPersonalData, deidentify, restoreName, validateOutput, sameText, looksFinished };
+module.exports = { MIN_CHARS, maxChars, MAX_OUT, levelGroup, cleanInput, findPersonalData, deidentify, restoreName, validateOutput, sameText, looksFinished, useName };
