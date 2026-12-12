@@ -52,8 +52,34 @@ const numbersIn = s => { const set = new Set(); (s.match(/\d+/g) || []).forEach(
 const CLAIM = /\b(autis\w*|adhd|dyslex\w*|dyspraxi\w*|developmental(?:ly)?\s+delay\w*|delay(?:ed|s)?|disorder\w*|disabilit\w*|syndrome|special\s+needs|cerebral|down'?s|learning\s+difficult\w*|impair\w*|diagnos\w*|therap\w*|speech\s+delay|behaviou?ral\s+problem\w*)\b/gi;
 const PRAISE = /\b(excellent|outstanding|exceptional|gifted|advanced|brilliant|extraordinary|remarkable|superb|top|best|genius)\b/gi;
 const stem = w => { w = w.replace(/'s$/, ''); for (const suf of ['ing', 'ed', 'es', 's']) if (w.length > 4 && w.endsWith(suf)) return w.slice(0, -suf.length); return w; };
-const wordSet = s => new Set((s.toLowerCase().replace(/\[child\]/g, ' ').match(/[a-z']+/g) || []).map(stem));
-function jaccard(a, b) { const A = wordSet(a), B = wordSet(b); if (!A.size || !B.size) return 0; let i = 0; A.forEach(w => { if (B.has(w)) i++; }); return i / (A.size + B.size - i); }
+const wordSet = s => new Set((s.toLowerCase().replace(/\[child\]/g, ' ').match(/[a-z']+/g) || []).map(w => stem(w.replace(/'/g, ''))));
+// Teachers' notes are often misspelt ("playfull", "speach"), so a corrected word still counts as the same word.
+function lev(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+const near = (w, B) => B.has(w) || (w.length >= 4 && [...B].some(x => x.length >= 4 && lev(w, x) <= (Math.min(w.length, x.length) >= 7 ? 2 : 1)));
+function jaccard(a, b) { const A = wordSet(a), B = wordSet(b); if (!A.size || !B.size) return 0; let i = 0; A.forEach(w => { if (near(w, B)) i++; }); return Math.min(1, i / (A.size + B.size - i)); }
+// "Unchanged": the same words and punctuation, ignoring spacing and letter case.
+const flat = s => String(s || '').replace(/\[CHILD\]/g, 'child').toLowerCase().replace(/\s+/g, ' ').trim();
+function sameText(a, b) { return flat(a) === flat(b); }
+// A note that already reads as finished report English: starts with a capital, ends with a full stop,
+// and has no obvious faults that the editor should have fixed.
+function looksFinished(t) {
+  const s = String(t || '').trim();
+  if (!/^[A-Z\[]/.test(s) || !/[.!?]$/.test(s)) return false;
+  if (/\b(alot|dont|doesnt|cant|wont|isnt|im|u|ur|pls)\b/i.test(s)) return false;
+  if (/[,.][^\s\d"')\]]/.test(s)) return false;                               // no space after a comma or full stop
+  if (/[.!?]\s+[a-z]/.test(s)) return false;                                  // sentence starting in lower case
+  if (/\b(he|she|it|[A-Z][a-z]+)\s+(play|like|enjoy|want|need|try|cry|love|know|write|read|count|sing|draw|speak|talk)\b/.test(s)) return false;  // "she play"
+  return true;
+}
 const matchesOf = (re, s) => [...new Set((s.match(re) || []).map(x => x.toLowerCase().replace(/\s+/g, ' ')))];
 
 // rawText: what the provider returned. ctx: { mode, group, input (the de-identified text that was sent) }
@@ -62,14 +88,14 @@ function validateOutput(rawText, ctx) {
   let o; try { o = JSON.parse(t); } catch (e) { return { ok: false, code: 'BAD_REPLY' }; }
   if (!o || typeof o !== 'object' || Array.isArray(o)) return { ok: false, code: 'BAD_REPLY' };
   if (typeof o.edited_remark !== 'string') return { ok: false, code: 'BAD_REPLY' };
-  if (o.editing_mode !== ctx.mode || o.class_level !== ctx.group) return { ok: false, code: 'BAD_REPLY' };
+  // editing_mode and class_level are only echoed back; a model that labels them differently ("Polish Remark") is not wrong.
   if (o.notes != null && typeof o.notes !== 'string') return { ok: false, code: 'BAD_REPLY' };
   let out = o.edited_remark.replace(/\s+/g, ' ').trim().replace(/^["“”]+|["“”]+$/g, '').trim();
   if (!out || out.length > MAX_OUT || out.length > ctx.input.length * 3 + 120) return { ok: false, code: 'BAD_REPLY' };
   if (/[<>`{}]|\*\*|^#|\bjavascript:/i.test(out)) return { ok: false, code: 'BAD_REPLY' };
-  const inChild = /\[CHILD\]/.test(ctx.input);
+  // [CHILD] is turned back into the pupil's first name afterwards, so it is harmless even when the teacher did not use the name.
   const stray = out.replace(/\[CHILD\]/g, '');
-  if (/[\[\]]/.test(stray) || (!inChild && /\[CHILD\]/.test(out))) return { ok: false, code: 'BAD_REPLY' };
+  if (/[\[\]]/.test(stray)) return { ok: false, code: 'BAD_REPLY' };
   const allowed = numbersIn(ctx.input);
   for (const n of (out.match(/\d+/g) || []).map(Number)) if (!allowed.has(n)) return { ok: false, code: 'UNSUPPORTED_CLAIM' };
   const inClaims = matchesOf(CLAIM, ctx.input), outClaims = matchesOf(CLAIM, out);
@@ -80,11 +106,11 @@ function validateOutput(rawText, ctx) {
   if (typeof o.notes === 'string' && o.notes.trim()) notes.push(o.notes.trim().slice(0, 300));
   if (sim < (ctx.mode === 'polish' ? 0.5 : 0.25)) notes.push('The AI changed more than usual. Please compare the two versions carefully.');
   if (inClaims.length) notes.push('Your remark mentions a developmental or health concern. Please check the wording carefully before it goes to parents.');
-  const inPraise = matchesOf(PRAISE, ctx.input), newPraise = matchesOf(PRAISE, out).filter(w => !inPraise.includes(w));
   const M = /\b(he|his|him|himself|boy)\b/i, F = /\b(she|her|hers|herself|girl)\b/i;
   if ((M.test(out) && !M.test(ctx.input)) || (F.test(out) && !F.test(ctx.input))) notes.push('The AI used he/she (or his/her) but your note did not say whether the child is a boy or a girl. Please check the pronouns are correct.');
+  const inPraise = matchesOf(PRAISE, ctx.input), newPraise = matchesOf(PRAISE, out).filter(w => !inPraise.includes(w));
   if (newPraise.length) notes.push('The AI used stronger words than your note (' + newPraise.join(', ') + '). Please check they are fair.');
   return { ok: true, edited: out, notes: notes.join(' ').slice(0, 390), similarity: sim };
 }
 
-module.exports = { MIN_CHARS, maxChars, MAX_OUT, levelGroup, cleanInput, findPersonalData, deidentify, restoreName, validateOutput };
+module.exports = { MIN_CHARS, maxChars, MAX_OUT, levelGroup, cleanInput, findPersonalData, deidentify, restoreName, validateOutput, sameText, looksFinished };

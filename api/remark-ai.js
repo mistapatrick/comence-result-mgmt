@@ -33,11 +33,12 @@ const MSG = {
   UNSUPPORTED_CLAIM: 'The AI added something that was not in your remark, so its answer was thrown away. Please edit it yourself, or reword it and try again.',
   TOO_DIFFERENT: 'The AI’s answer was too different from your remark, so it was thrown away. Please edit it yourself, or reword it and try again.',
   BLOCKED: 'The AI service declined to edit this text. Please edit it yourself.',
+  UNCHANGED: 'The AI gave your remark back without correcting it. Try “Rewrite remark”, or edit it yourself.',
   SAVE_FAILED: 'The suggestion could not be recorded, so it was not shown. Please try again.',
   UNAUTHORISED: 'Please log in again.'
 };
 const HTTP = { DISABLED: 503, NOT_CONFIGURED: 503, NOT_ALLOWED: 403, NOT_AVAILABLE: 403, LOCKED: 409, BAD_INPUT: 400, TOO_SHORT: 400, TOO_LONG: 400, PERSONAL_DATA: 400,
-  LIMIT_USER: 429, LIMIT_DAY: 429, TOO_FAST: 429, QUOTA: 429, UNAVAILABLE: 502, TIMEOUT: 504, BAD_REPLY: 502, UNSUPPORTED_CLAIM: 502, TOO_DIFFERENT: 502, BLOCKED: 502, SAVE_FAILED: 500, UNAUTHORISED: 401 };
+  LIMIT_USER: 429, LIMIT_DAY: 429, TOO_FAST: 429, QUOTA: 429, UNAVAILABLE: 502, TIMEOUT: 504, BAD_REPLY: 502, UNCHANGED: 502, UNSUPPORTED_CLAIM: 502, TOO_DIFFERENT: 502, BLOCKED: 502, SAVE_FAILED: 500, UNAUTHORISED: 401 };
 const PROVIDER_TO_USER = { AUTH: 'UNAVAILABLE', MODEL: 'UNAVAILABLE', NOT_CONFIGURED: 'NOT_CONFIGURED' };
 
 const recent = new Map();   // brief double-click guard (per server instance; the page also blocks double clicks)
@@ -140,21 +141,31 @@ module.exports = async (req, res) => {
     const cj = await cr.json().catch(() => null);
     const counts = Array.isArray(cj) ? cj[0] : cj;
     if (!cr.ok || !counts) return fail('UNAVAILABLE');
-    if (counts.user_last_hour >= (Number(process.env.AI_HOURLY_LIMIT) || 30)) return fail('LIMIT_USER');
-    if (counts.school_last_day >= (Number(process.env.AI_DAILY_LIMIT) || 300)) return fail('LIMIT_DAY');
+    // a teacher polishing a whole class makes one request per remark, so the defaults allow for a class of about 40
+    if (counts.user_last_hour >= (Number(process.env.AI_HOURLY_LIMIT) || 150)) return fail('LIMIT_USER');
+    if (counts.school_last_day >= (Number(process.env.AI_DAILY_LIMIT) || 1500)) return fail('LIMIT_DAY');
 
-    // 7. ask the AI, then check what came back
-    const p = buildPrompt({ group, mode, text: sent, subject: process.env.AI_SEND_SUBJECT === '1' ? subjectName : null });
-    let out;
-    try { out = await generateJSON({ system: p.system, user: p.user, timeoutMs: 20000 }); }
-    catch (e) {
-      const code = e instanceof AIError ? e.code : 'UNAVAILABLE';
-      console.error('remark-ai provider error:', code);
-      await logUse({ kind: 'suggest', ok: false, code });
-      return fail(PROVIDER_TO_USER[code] || code);
+    // 7. ask the AI, then check what came back. If it hands the note back unedited although the note still
+    //    needs work, ask once more with a firmer instruction.
+    const subj = process.env.AI_SEND_SUBJECT === '1' ? subjectName : null;
+    let out, v, tokensIn = 0, tokensOut = 0;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const p = buildPrompt({ group, mode, text: sent, subject: subj, retry: attempt > 0 });
+      try { out = await generateJSON({ system: p.system, user: p.user, timeoutMs: 20000 }); }
+      catch (e) {
+        const code = e instanceof AIError ? e.code : 'UNAVAILABLE';
+        console.error('remark-ai provider error:', code);
+        await logUse({ kind: 'suggest', ok: false, code });
+        return fail(PROVIDER_TO_USER[code] || code);
+      }
+      tokensIn += out.tokensIn || 0; tokensOut += out.tokensOut || 0;
+      v = G.validateOutput(out.text, { mode, group, input: sent });
+      if (!v.ok) { console.error('remark-ai rejected reply:', v.code); await logUse({ kind: 'suggest', ok: false, code: v.code, model: out.model, tokens_in: tokensIn, tokens_out: tokensOut }); return fail(v.code); }
+      if (!G.sameText(v.edited, sent) || G.looksFinished(sent)) break;
+      if (attempt === 1) { await logUse({ kind: 'suggest', ok: false, code: 'UNCHANGED', model: out.model, tokens_in: tokensIn, tokens_out: tokensOut }); return fail('UNCHANGED'); }
     }
-    const v = G.validateOutput(out.text, { mode, group, input: sent });
-    if (!v.ok) { console.error('remark-ai rejected reply:', v.code); await logUse({ kind: 'suggest', ok: false, code: v.code, model: out.model, tokens_in: out.tokensIn, tokens_out: out.tokensOut }); return fail(v.code); }
+    if (G.sameText(v.edited, sent)) v.notes = ((v.notes ? v.notes + ' ' : '') + 'The AI found nothing to correct in this remark.').slice(0, 390);
+    out.tokensIn = tokensIn || null; out.tokensOut = tokensOut || null;
     const edited = G.restoreName(v.edited, ros.pupils.full_name);
     if (edited.length > G.MAX_OUT + 40) return fail('BAD_REPLY');
 

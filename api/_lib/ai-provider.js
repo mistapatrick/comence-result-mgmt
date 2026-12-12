@@ -17,9 +17,14 @@ async function gemini({ system, user, timeoutMs }) {
   if (!key || !model) throw new AIError('NOT_CONFIGURED');
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
   const base = { systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }] };
+  // Newer Gemini models "think" before answering, and that thinking uses the same token allowance as the answer.
+  // A small allowance (the old 2048) could be used up by thinking, leaving an empty or cut-off reply. So: a larger
+  // allowance, a low thinking level, and Google's default temperature (Google advises against lowering it for Gemini 3).
+  // If the model refuses a setting (HTTP 400), the next, simpler form is tried.
   const attempts = [
-    { ...base, generationConfig: { temperature: 0.2, maxOutputTokens: 2048, responseMimeType: 'application/json' } },
-    { ...base, generationConfig: { temperature: 0.2, maxOutputTokens: 2048 } }     // fallback if the first form is rejected
+    { ...base, generationConfig: { maxOutputTokens: 8192, responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: 'low' } } },
+    { ...base, generationConfig: { maxOutputTokens: 8192, responseMimeType: 'application/json' } },
+    { ...base, generationConfig: { maxOutputTokens: 8192 } }
   ];
   const deadline = Date.now() + timeoutMs;
   for (let i = 0; i < attempts.length; i++) {
@@ -33,14 +38,15 @@ async function gemini({ system, user, timeoutMs }) {
     } catch (e) {
       throw new AIError(e && e.name === 'AbortError' ? 'TIMEOUT' : 'UNAVAILABLE');
     } finally { clearTimeout(timer); }
-    if (res.status === 400 && i === 0) continue;                       // try once more without the optional settings
+    if (res.status === 400 && i < attempts.length - 1) continue;       // try again without the optional settings
     if (res.status === 401 || res.status === 403) throw new AIError('AUTH', res.status);
     if (res.status === 404) throw new AIError('MODEL', 404);
     if (res.status === 429) throw new AIError('QUOTA', 429);
     if (!res.ok) throw new AIError('UNAVAILABLE', res.status);
     const cand = data.candidates && data.candidates[0];
     if ((data.promptFeedback && data.promptFeedback.blockReason) || (cand && /SAFETY|BLOCK|PROHIBITED/i.test(cand.finishReason || ''))) throw new AIError('BLOCKED');
-    const text = cand && cand.content && Array.isArray(cand.content.parts) ? cand.content.parts.map(p => p.text || '').join('') : '';
+    // skip the model's "thought" parts: only the answer counts
+    const text = cand && cand.content && Array.isArray(cand.content.parts) ? cand.content.parts.filter(p => !p.thought).map(p => p.text || '').join('') : '';
     if (!text.trim()) throw new AIError('BAD_REPLY');
     if (cand.finishReason === 'MAX_TOKENS') throw new AIError('BAD_REPLY');
     const u = data.usageMetadata || {};
@@ -54,7 +60,7 @@ async function groq({ system, user, timeoutMs }) {
   const key = process.env.GROQ_API_KEY, model = process.env.GROQ_MODEL;
   if (!key || !model) throw new AIError('NOT_CONFIGURED');
   const url = 'https://api.groq.com/openai/v1/chat/completions';
-  const base = { model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], temperature: 0.2, max_tokens: 2048 };
+  const base = { model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], temperature: 0.3, max_tokens: 4096 };
   const attempts = [{ ...base, response_format: { type: 'json_object' } }, base];   // second form if JSON mode is rejected
   const deadline = Date.now() + timeoutMs;
   for (let i = 0; i < attempts.length; i++) {

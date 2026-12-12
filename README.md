@@ -195,6 +195,20 @@ Ready-made remarks offered to the class teacher and the proprietress are limited
 
 **What changed (and what did not):** new `api/remark-ai.js`, `api/_lib/` (prompt, provider adapter, safety checks), `supabase/update-8-ai-remarks.sql` (two new tables only), `tests/`. In `app.js` 55 lines were added and 3 existing lines were changed only by inserting the AI panel; `style.css` only had rules added at the end. Score entry, grading, positions, report layouts, PDF printing, login and every other file are untouched.
 
+### Update 11 (12 Dec 2026): AI editor fixes and whole-class polishing
+**Why:** the editor sometimes gave the teacher's remark back word for word instead of polishing it.
+- **Stronger instructions** (`remark-prompt.js`, version `2026-12-12.2`): the brief's wording is kept, followed by a clear statement that rough notes must always be corrected, a British English report style guide and three made-up before/after examples, and the rule (from the 12 Dec trial) not to guess whether the child is a boy or a girl; if the AI adds he or she anyway, the teacher is asked to check.
+- **Second try:** if the AI hands a rough note back unchanged, the server asks once more with a firmer instruction. If it is still unchanged the teacher sees "The AI gave your remark back without correcting it. Try Rewrite remark, or edit it yourself." A note that is already correct comes back with "The AI found nothing to correct".
+- **Gemini settings:** newer Gemini models think before answering and that thinking used up the old 2048-token allowance, giving empty or cut-off replies. Now 8192 tokens, a low thinking level, Google's default temperature, and the model's thought text is ignored. If a model refuses a setting, a simpler request is tried.
+- **Fewer false rejections:** a reply that labels the mode or class differently is accepted; a misspelt word and its correction count as the same word when comparing; `[CHILD]` added by the AI simply becomes the first name.
+- **Whole class:** on the Subject remarks and General remarks pages of a Playgroup, Pre-Nursery or Nursery class there is now a **Polish all remarks** / **Rewrite all remarks** bar. It sends the remarks one at a time (waiting and retrying when the AI service says to slow down), shows each suggestion under its remark, then **Accept all** puts them in. A remark the teacher changed after the AI read it is never overwritten by Accept all. Nothing changes until the teacher accepts.
+- **Limits** now default to 150 requests per teacher per hour and 1,500 per school per day (a whole class is one request per remark). `AI_HOURLY_LIMIT` / `AI_DAILY_LIMIT` still override them.
+- `vercel.json`: the AI function may run for 60 seconds (two tries); Sentry's script host `browser.sentry-cdn.com` is allowed (the Sentry loader fetches its code from there, which the old rule blocked).
+- `config.js`: removed a stray space before the Supabase address.
+- No database change: `update-8-ai-remarks.sql` is still the only AI script.
+
+**Model:** Google lists `gemini-2.5-*` as legacy and has shut down `gemini-2.0-*`. If `GEMINI_MODEL` is one of those, change it to a current Flash model from AI Studio (for example `gemini-3.6-flash`; Flash-Lite models are cheaper but write less well) and redeploy.
+
 ### Where the AI code is (file map)
 | File | What it is |
 |---|---|
@@ -218,7 +232,7 @@ Ready-made remarks offered to the class teacher and the proprietress are limited
 1. Google AI Studio (aistudio.google.com) > **Get API key**. Copy the exact ID of a small Flash or Flash-Lite model that your account lists for the free tier.
 2. Vercel variables: `AI_PROVIDER` = `gemini` (or leave it unset), `GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_EDITOR_ENABLED` = `1`.
 
-Either way: tick **Preview** first (Production later), mark keys **Sensitive**, then redeploy. Optional for both: `AI_HOURLY_LIMIT` (default 30 per teacher), `AI_DAILY_LIMIT` (default 300 for the school), `AI_MAX_CHARS` (default 800), `AI_SEND_SUBJECT` = `1` to also send the subject name.
+Either way: tick **Preview** first (Production later), mark keys **Sensitive**, then redeploy. Optional for both: `AI_HOURLY_LIMIT` (default 150 per teacher), `AI_DAILY_LIMIT` (default 1500 for the school), `AI_MAX_CHARS` (default 800), `AI_SEND_SUBJECT` = `1` to also send the subject name.
 
 **Check it:** log in as admin, open **Remark bank**, press **Test the AI connection**. It sends a made-up sentence (no pupil data) and says in plain words what is wrong if anything is. To compare providers, run the pilot with one, then change `AI_PROVIDER` and the matching key/model and run the same real notes again.
 
@@ -237,7 +251,7 @@ Either way: tick **Preview** first (Production later), mark keys **Sensitive**, 
 6. **Rollback:** set `AI_EDITOR_ENABLED` to `0` (instant, no redeploy needed for the buttons to vanish after a refresh), or revert the merge. To remove the data: `drop table remark_suggestions, ai_usage; drop function ai_usage_counts(), purge_ai_suggestions(int);` Existing remarks are never affected.
 
 ### Tests
-Run with plain `node` (no packages): `node tests/ai-unit.test.js` (50 checks: prompt, privacy, safety checks, Gemini and Groq handling) and `node tests/ai-endpoint.test.js` (55 checks: who may use it, locked classes, limits, failures, audit record, both providers, master key never used).
+Run with plain `node` (no packages): `node tests/ai-unit.test.js` (59 checks: prompt, privacy, safety checks, Gemini and Groq handling) and `node tests/ai-endpoint.test.js` (58 checks: who may use it, locked classes, limits, failures, the unchanged-reply retry, audit record, both providers, master key never used). `node tests/ai-batch.test.js` (13 checks: Polish all and Accept all on the page) needs `npm install jsdom@24` and the Supabase library, like `session.test.js`.
 
 **Needs you, on the preview link with your key (cannot be done without it):** (1)-(4) a teacher in Playgroup, Pre-Nursery and Nursery tries Polish and Rewrite on real rough notes and confirms meaning is kept and nothing is invented; (11) remove `GEMINI_API_KEY` and confirm the friendly message; (12) set a wrong `GEMINI_MODEL` and confirm manual writing still works; then Accept, Edit, Reject on a real pupil and confirm the remark and the printed progress report.
 

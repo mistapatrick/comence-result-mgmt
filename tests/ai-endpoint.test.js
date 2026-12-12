@@ -81,8 +81,8 @@ const reply = (text) => async () => J({ candidates: [{ finishReason: 'STOP', con
   // ---- switches and limits
   process.env.AI_EDITOR_ENABLED = '0'; r = await call(T1, sug()); A('switched off: friendly refusal, and status says so', r.c === 503 && r.j.code === 'DISABLED' && (await call(T1, { action: 'status' })).j.enabled === false); process.env.AI_EDITOR_ENABLED = '1';
   const k = process.env.GEMINI_API_KEY; delete process.env.GEMINI_API_KEY; r = await call(T1, sug()); A('missing API key: graceful message, no crash, key name not shown', r.c === 503 && r.j.code === 'NOT_CONFIGURED' && !JSON.stringify(r.j).includes('GEMINI')); process.env.GEMINI_API_KEY = k;
-  st.counts = { user_last_hour: 30, school_last_day: 5 }; r = await call(T1, sug()); A('per-teacher hourly limit', r.c === 429 && r.j.code === 'LIMIT_USER');
-  st.counts = { user_last_hour: 1, school_last_day: 300 }; r = await call(T1, sug()); A('whole-school daily limit', r.c === 429 && r.j.code === 'LIMIT_DAY'); st.counts = { user_last_hour: 0, school_last_day: 0 };
+  st.counts = { user_last_hour: 150, school_last_day: 5 }; r = await call(T1, sug()); A('per-teacher hourly limit', r.c === 429 && r.j.code === 'LIMIT_USER');
+  st.counts = { user_last_hour: 1, school_last_day: 1500 }; r = await call(T1, sug()); A('whole-school daily limit', r.c === 429 && r.j.code === 'LIMIT_DAY'); st.counts = { user_last_hour: 0, school_last_day: 0 };
   const same = sug(); await call(T1, same); r = await call(T1, same); A('an immediate repeat of the same request is blocked (duplicate guard)', r.c === 429 && r.j.code === 'TOO_FAST');
   // ---- provider and reply failures
   const J2 = (o) => reply(JSON.stringify({ editing_mode: 'polish', class_level: 'Nursery', notes: '', ...o }));
@@ -101,6 +101,22 @@ const reply = (text) => async () => J({ candidates: [{ finishReason: 'STOP', con
     r = await Promise.race([call(T1, sug({ text: 'Ada count to twenty and play nice wit her frends ' + (++n) })), new Promise(res => setTimeout(() => res({ c: 'hang' }), 25000))]);
     A('provider case "' + nm + '": friendly message, right status, nothing recorded as a suggestion, failure logged, provider text never shown', r.c === http && r.j.code === code && typeof r.j.error === 'string' && !/Quota|12345|GKEY|not valid|models\/|Sure!/.test(JSON.stringify(r.j)) && log.inserts.length === 0 && log.usage.length === 1 && log.usage[0].ok === false);
   }
+  // ---- the AI hands the note back unchanged
+  const echo = (fixOnRetry) => async (opt, rec) => {
+    const prompt = rec.body.contents[0].parts[0].text, input = prompt.split('<<<OBSERVATION\n')[1].split('\nOBSERVATION>>>')[0];
+    const retry = /previous answer repeated/.test(prompt);
+    const edited = retry && fixOnRetry ? input.replace('count to', 'counts to').replace('play nice wit her frends', 'plays nicely with her friends') : input;
+    return J({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ edited_remark: edited, editing_mode: 'polish', class_level: 'Nursery', notes: '' }) }] } }] });
+  };
+  st.gemini = echo(true); log.gemini.length = 0; log.inserts.length = 0;
+  r = await call(T1, sug());
+  A('UNCHANGED reply: asked once more with a firmer instruction, and the corrected answer is used', r.c === 200 && /counts to twenty and plays nicely/.test(r.j.edited_remark) && log.gemini.length === 2 && /previous answer repeated/.test(log.gemini[1].body.contents[0].parts[0].text) && log.inserts.length === 1);
+  st.gemini = echo(false); log.gemini.length = 0; log.inserts.length = 0; log.usage.length = 0;
+  r = await call(T1, sug());
+  A('still unchanged after the second try: a clear message, nothing recorded as a suggestion, no third request', r.c === 502 && r.j.code === 'UNCHANGED' && /Rewrite remark/.test(r.j.error) && log.gemini.length === 2 && log.inserts.length === 0 && log.usage[0].code === 'UNCHANGED');
+  log.gemini.length = 0;
+  r = await call(T1, sug({ text: 'Ada plays nicely with her friends and counts to twenty.' }));
+  A('a note that is already correct comes back as it is, once, with "nothing to correct"', r.c === 200 && log.gemini.length === 1 && /nothing to correct/.test(r.j.notes));
   st.gemini = polite; st.insertFails = true; r = await call(T1, sug()); A('if the suggestion cannot be recorded it is NOT shown (audit trail is mandatory)', r.c === 500 && r.j.code === 'SAVE_FAILED' && !r.j.edited_remark); st.insertFails = false;
   // ---- admin self-test
   r = await call(T1, { action: 'selftest' }); A('self-test is admin only', r.c === 403);

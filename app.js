@@ -201,12 +201,12 @@ function tProg(){if(needSetup())return needSetup();const d=T.d,L=locked();T.subj
  const ps=d.pupils.filter(p=>d.E[p.id+'|'+T.subj]);
  return`<div class="card"><h2>Subject remarks (progress report)</h2><div class="row"><div><label for="sj">Subject</label><select id="sj" data-ch="subj">${opts(d.subjects.map(s=>({v:s.id,t:s.name})),T.subj)}</select></div>
  <div><p class="mu">Type your own observation for each pupil. The British English check under each box helps with spelling and grammar. <b id="st"></b>${L?'<br><span class="no">Locked: results submitted.</span>':''}</p></div></div>
- ${ps.length?ps.map(p=>`<div class="pup"><b>${esc(p.full_name)}</b><textarea rows="2" data-in="prog" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" ${L?'disabled':''} aria-label="Remark for ${esc(p.full_name)}">${esc(d.PR[p.id+'|'+T.subj]||'')}</textarea><div class="chk"></div>${aiBlock(p.id,'subject',T.subj)}</div>`).join(''):'<p class="mu">No pupil has this subject ticked yet (step 3).</p>'}</div>`}
+ ${sectionOf(d.level)==='Nursery'&&ps.length?aiBatchBar('subject'):''}${ps.length?ps.map(p=>`<div class="pup"><b>${esc(p.full_name)}</b><textarea rows="2" data-in="prog" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" ${L?'disabled':''} aria-label="Remark for ${esc(p.full_name)}">${esc(d.PR[p.id+'|'+T.subj]||'')}</textarea><div class="chk"></div>${aiBlock(p.id,'subject',T.subj)}</div>`).join(''):'<p class="mu">No pupil has this subject ticked yet (step 3).</p>'}</div>`}
 function tRemarks(){if(needSetup())return needSetup();const d=T.d,L=locked(),nur=sectionOf(d.level)==='Nursery';
  const att=(r)=>`<div class="row"><div><label>Days present (optional)</label><input type="number" min="0" data-in="rem" data-p="${r.p}" data-f="days_present" value="${r.v.days_present==null?'':r.v.days_present}" ${L?'disabled':''}></div>
  <div><label>Days school opened (optional)</label><input type="number" min="0" data-in="rem" data-p="${r.p}" data-f="days_open" value="${r.v.days_open==null?'':r.v.days_open}" ${L?'disabled':''}></div></div>`;
  return`<div class="card"><h2>${nur?'General remarks':'Class teacher’s remarks'}</h2><p class="mu">${nur?'General remarks are compulsory. Appearance, weight, height and attendance are optional.':'Remarks are compulsory. Attendance and behaviour are optional.'} The proprietress’s remark, fees and signature are added by the admin.</p>
- ${L||nur?'':'<p><button data-act="suggest" data-kind="teacher">Suggest remarks for pupils without one</button> <span class="mu">based on each pupil’s average; you can edit any remark.</span></p>'}
+ ${nur?aiBatchBar('general'):''}${L||nur?'':'<p><button data-act="suggest" data-kind="teacher">Suggest remarks for pupils without one</button> <span class="mu">based on each pupil’s average; you can edit any remark.</span></p>'}
  ${d.pupils.map(p=>{const r=d.R[p.id]||{},b=r.behaviour||{};return`<div class="pup"><b>${esc(p.full_name)}</b>
  <label>${nur?'General remarks':'Class teacher’s remark'}</label>${nur?'':`<select data-ch="pick" data-kind="teacher" ${L?'disabled':''}>${bankOpts('teacher',avgOf(d,p),false)}</select>`}<textarea rows="2" data-in="rem" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" data-f="teacher_remark" ${L?'disabled':''} style="margin-top:6px">${esc(r.teacher_remark)}</textarea><div class="chk"></div>${nur?aiBlock(p.id,'general',''):''}
  ${nur?`<div class="row"><div><label>Appearance (optional)</label><input data-in="rem" data-p="${p.id}" data-f="appearance" value="${esc(r.appearance)}" ${L?'disabled':''}></div><div><label>Weight, e.g. 15 kg (optional)</label><input data-in="rem" data-p="${p.id}" data-f="weight" value="${esc(r.weight)}" ${L?'disabled':''}></div><div><label>Height, e.g. 98 cm (optional)</label><input data-in="rem" data-p="${p.id}" data-f="height" value="${esc(r.height)}" ${L?'disabled':''}></div></div>`:''}
@@ -512,20 +512,11 @@ function askPassword(msg){return new Promise(res=>{const d=document.createElemen
 /* ---------- AI remark editor (Nursery section only). Server does the AI work; the teacher decides. ---------- */
 const AI={st:undefined};
 const aiKey=(p,f,s)=>p+'|'+f+'|'+(s||'');
-async function aiCall(body){const {data:{session}}=await sb.auth.getSession(),ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),30000);
+async function aiCall(body){const {data:{session}}=await sb.auth.getSession(),ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),60000);
  try{const r=await fetch('/api/remark-ai',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+(session&&session.access_token)},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>null);return j||{ok:false,error:'The AI editor did not answer properly. Please continue writing manually.'}}finally{clearTimeout(tm)}}
-async function aiStatus(){if(AI.st!==undefined)return;AI.st=null;try{const r=await aiCall({action:'status'});AI.st=r&&r.ok?r:false}catch(e){AI.st=false}document.querySelectorAll('.ai').forEach(aiPaint)}
+async function aiStatus(){if(AI.st!==undefined)return;AI.st=null;try{const r=await aiCall({action:'status'});AI.st=r&&r.ok?r:false}catch(e){AI.st=false}document.querySelectorAll('.ai').forEach(aiPaint);aiBatchPaint()}
 function aiField(p,f){return[...document.querySelectorAll('textarea')].find(t=>t.dataset.p===p&&(f==='subject'?t.dataset.in==='prog':t.dataset.f==='teacher_remark'))}
-function aiDiff(a,b){const tok=s=>s.match(/\s+|[\p{L}\p{N}'’\-]+|[^\s]/gu)||[],isW=t=>!/^\s+$/.test(t),A=tok(a),B=tok(b),wa=[],wb=[];
- A.forEach((t,i)=>{if(isW(t))wa.push(i)});B.forEach((t,i)=>{if(isW(t))wb.push(i)});
- const n=wa.length,m=wb.length,dp=Array.from({length:n+1},()=>new Int16Array(m+1));
- for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)dp[i][j]=A[wa[i]]===B[wb[j]]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
- const ka=new Set(),kb=new Set();let i=0,j=0;while(i<n&&j<m){if(A[wa[i]]===B[wb[j]]){ka.add(wa[i]);kb.add(wb[j]);i++;j++}else if(dp[i+1][j]>=dp[i][j+1])i++;else j++}
- const mark=(T,keep,cls)=>{let out='',open=false,runs=0,chgN=0;T.forEach((t,idx)=>{const w=isW(t),chg=w&&!keep.has(idx);if(chg){chgN++;if(!open){out+='<mark class="'+cls+'">';open=true;runs++}}else if(open&&w){out+='</mark>';open=false}out+=esc(t)});if(open)out+='</mark>';return{html:out,runs,chgN}};
- const x=mark(A,ka,'del'),y=mark(B,kb,'add'),same=a.trim()===b.trim(),k=Math.max(x.runs,y.runs);
- const summary=same?'The AI made no changes: this remark already reads correctly.':(m&&y.chgN/m>0.5)?'The AI reorganised the wording. Compare the two versions carefully.':k+' change'+(k===1?'':'s')+' highlighted: words crossed out on the left were changed or removed; highlighted words on the right are new or corrected.';
- return{a:x.html,b:y.html,summary}}
 function aiInner(p,f,s){
  if(AI.st===undefined){aiStatus();return''}
  if(!AI.st||!AI.st.enabled)return'';
@@ -536,10 +527,9 @@ function aiInner(p,f,s){
  if(st.status==='loading')return btns+'<p class="mu" role="status">Working on it… this can take up to 20 seconds. Your own text is unchanged.</p>';
  if(st.status==='error')return btns+`<p class="no" role="alert">${esc(st.msg)}</p>`;
  if(st.status==='done')return btns+`<p class="ok" role="status">${esc(st.msg)}</p>`;
- const mode=st.mode==='rewrite'?'Rewritten':'Polished',df=aiDiff(st.orig,st.sug);
- return btns+`<div class="cols"><div><h4>Your original</h4><div class="box">${df.a}</div></div>
- <div><h4>${mode} by the AI${st.editing?' (you are editing it)':''}</h4>${st.editing?`<textarea rows="4" data-in="aiedit" data-chk spellcheck="true" lang="en-GB" ${at} aria-label="Edit the suggestion">${esc(st.edit)}</textarea><div class="chk"></div>`:`<div class="box sug">${df.b}</div>`}</div></div>
- <p class="mu">${esc(df.summary)}</p>
+ const mode=st.mode==='rewrite'?'Rewritten':'Polished';
+ return btns+`<div class="cols"><div><h4>Your original</h4><div class="box">${esc(st.orig)}</div></div>
+ <div><h4>${mode} by the AI${st.editing?' (you are editing it)':''}</h4>${st.editing?`<textarea rows="4" data-in="aiedit" data-chk spellcheck="true" lang="en-GB" ${at} aria-label="Edit the suggestion">${esc(st.edit)}</textarea><div class="chk"></div>`:`<div class="box sug">${esc(st.sug)}</div>`}</div></div>
  ${st.notes?`<p class="note">${esc(st.notes)}</p>`:''}
  <div class="bar-btns">${st.editing?`<button class="p" data-act="aiuse" ${at}>Use this version</button><button data-act="aicancel" ${at}>Cancel editing</button>`:`<button class="p" data-act="aiaccept" ${at}>Accept</button><button data-act="aiedit" ${at}>Edit</button><button data-act="aireject" ${at}>Reject</button>`}</div>`}
 const aiBlock=(p,f,s)=>`<div class="ai" data-p="${esc(p)}" data-f="${esc(f)}" data-s="${esc(s||'')}">${aiInner(p,f,s)}</div>`;
@@ -547,12 +537,57 @@ function aiPaint(el){el.innerHTML=aiInner(el.dataset.p,el.dataset.f,el.dataset.s
 function aiPaintKey(key){document.querySelectorAll('.ai').forEach(el=>{if(aiKey(el.dataset.p,el.dataset.f,el.dataset.s)===key)aiPaint(el)})}
 function aiDecide(key,status,text){const st=T.ai[key];if(!st||!st.id)return;const upd=status==='rejected'?{status}:{status,final_text:text};
  Promise.resolve(sb.from('remark_suggestions').update(upd).eq('id',st.id)).catch(()=>{})}
-function aiApply(b,useEdit){const {p,f,s}=b.dataset,key=aiKey(p,f,s),st=T.ai[key],ta=aiField(p,f);if(!st||st.status!=='ready'||!ta||locked())return;
- const text=(useEdit?st.edit:st.sug).trim();if(!text)return;
- if(ta.value.trim()!==(st.orig||'').trim()&&!confirm('You changed the remark after asking for the suggestion. Replace what you have now with this version?'))return;
+function aiApply(b,useEdit){const {p,f,s}=b.dataset;aiApplyKey(aiKey(p,f,s),p,f,useEdit,true)}
+// Put the AI version into the remark box. ask=false is used by "Accept all": a remark changed since the request is then skipped.
+function aiApplyKey(key,p,f,useEdit,ask){const st=T.ai&&T.ai[key],ta=aiField(p,f);if(!st||st.status!=='ready'||!ta||locked())return false;
+ const text=(useEdit?st.edit:st.sug).trim();if(!text)return false;
+ if(ta.value.trim()!==(st.orig||'').trim()){if(!ask||!confirm('You changed the remark after asking for the suggestion. Replace what you have now with this version?'))return false}
  ta.value=text;ta.dispatchEvent(new Event('input',{bubbles:true}));   // the normal save path stores it
  aiDecide(key,text===st.sug?'accepted':'edited',text);
- T.ai[key]={status:'done',msg:'Done. The remark has been updated. The AI version and your original are kept in the history.'};aiPaintKey(key)}
+ T.ai[key]={status:'done',msg:'Done. The remark has been updated. The AI version and your original are kept in the history.'};aiPaintKey(key);return true}
+// Ask the AI for one remark. Returns the server's answer (with its code when it failed).
+async function aiRun(p,f,s,m){const key=aiKey(p,f,s);T.ai=T.ai||{};const ta=aiField(p,f);if(!ta)return{ok:false,code:'GONE'};const text=ta.value.trim();
+ if(text.length<3){T.ai[key]={status:'error',msg:'Type your observation first (at least a few words), then use the AI editor.'};aiPaintKey(key);return{ok:false,code:'TOO_SHORT'}}
+ T.ai[key]={status:'loading',mode:m,orig:ta.value};aiPaintKey(key);let r;
+ try{r=await aiCall({action:'suggest',pupil_id:p,session_id:T.sid,field:f,subject_id:f==='subject'?s:undefined,mode:m,text:ta.value});
+  T.ai[key]=r.ok?{status:'ready',mode:m,orig:ta.value,sug:r.edited_remark,edit:r.edited_remark,id:r.id,notes:r.notes||'',editing:false}:{status:'error',msg:r.error||'The AI editor could not help this time. Please continue writing manually.'}}
+ catch(e){r={ok:false,code:'UNREACHABLE'};T.ai[key]={status:'error',msg:'The AI editor could not be reached. Please continue writing manually.'}}
+ aiPaintKey(key);return r}
+/* ---------- whole class: polish every remark on this page, then review and accept ---------- */
+// The remark boxes on the page the teacher is looking at (subject remarks for the chosen subject, or the general remarks).
+function aiBoxes(f){return[...document.querySelectorAll(f==='subject'?'textarea[data-in="prog"]':'textarea[data-f="teacher_remark"]')]}
+// An empty holder is always placed; it fills in once the page knows the AI editor is switched on.
+function aiBatchBar(f){return`<div data-aib="${f}">${aiBatchInner(f,T.aib&&T.aib.f===f?T.aib:null)}</div>`}
+function aiBatchInner(f,B){if(!AI.st||!AI.st.enabled||!AI.st.configured||locked())return'';return'<div class="card ai-batch">'+aiBatchBody(f,B)+'</div>'}
+function aiBatchBody(f,B){const s=f==='subject'?T.subj:'',ready=Object.entries(T.ai||{}).filter(([k,v])=>v.status==='ready'&&k.endsWith('|'+f+'|'+(s||''))).length;
+ if(B&&B.running)return`<p role="status"><b>AI is polishing remarks: ${B.done} of ${B.total}</b> (${B.ok} ready${B.failed?', '+B.failed+' could not be done':''}). You can read and accept suggestions below while it works.</p><p class="mu">Keep this page open. ${esc(B.note||'')}</p><div class="bar-btns"><button data-act="aistop">Stop</button></div>`;
+ return`<p><b>Whole class.</b> Let the AI polish every remark on this page, one after another, then check each suggestion and accept it, or accept them all at once.</p>
+ ${B&&B.msg?`<p class="${B.bad?'no':'ok'}" role="status">${esc(B.msg)}</p>`:''}
+ <div class="bar-btns"><button data-act="aibatch" data-f="${f}" data-m="polish">Polish all remarks</button><button data-act="aibatch" data-f="${f}" data-m="rewrite">Rewrite all remarks</button>${ready?`<button class="p" data-act="aiacceptall" data-f="${f}">Accept all ${ready} suggestion${ready>1?'s':''}</button>`:''}</div>
+ <p class="mu">Remarks with a suggestion waiting, or already accepted, are skipped. Nothing changes in a remark until you accept.</p>`}
+function aiBatchPaint(){document.querySelectorAll('[data-aib]').forEach(el=>{const f=el.dataset.aib;el.innerHTML=aiBatchInner(f,T.aib&&T.aib.f===f?T.aib:null)})}
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function aiBatch(f,m){if(T.aib&&T.aib.running)return;const s=f==='subject'?T.subj:'',sid=T.sid;
+ const todo=aiBoxes(f).filter(t=>t.value.trim().length>=3).map(t=>t.dataset.p).filter(p=>{const st=(T.ai||{})[aiKey(p,f,s)];return!st||!['ready','loading','done'].includes(st.status)});
+ if(!todo.length){T.aib={f,msg:'There is nothing to polish: every remark on this page is empty, has a suggestion waiting, or was already accepted.'};return aiBatchPaint()}
+ const B=T.aib={f,running:true,total:todo.length,done:0,ok:0,failed:0,stop:false,note:''};aiBatchPaint();
+ const STOP={LIMIT_USER:1,LIMIT_DAY:1,DISABLED:1,NOT_CONFIGURED:1,UNAUTHORISED:1,LOCKED:1};let why='';
+ for(const p of todo){if(B.stop){why='Stopped.';break}
+  if(T.sid!==sid||(f==='subject'&&T.subj!==s)||!aiField(p,f)){why='Stopped because you moved to another page.';break}
+  touch();let r,tries=0;
+  while(true){r=await aiRun(p,f,s,m);
+   if(r.ok||!['QUOTA','TOO_FAST'].includes(r.code)||tries>=3||B.stop)break;
+   tries++;B.note='The AI service asked us to slow down. Waiting '+(20*tries)+' seconds, then carrying on…';aiBatchPaint();await pause(20000*tries);B.note=''}
+  B.done++;if(r.ok)B.ok++;else B.failed++;aiBatchPaint();
+  if(!r.ok&&STOP[r.code]){why=r.error||'The AI editor stopped.';break}
+  await pause(1200)}
+ B.running=false;B.bad=!!why&&why!=='Stopped.';
+ B.msg=(why?why+' ':'')+B.ok+' suggestion'+(B.ok===1?' is':'s are')+' ready to check'+(B.failed?'; '+B.failed+' remark'+(B.failed===1?'':'s')+' could not be done (the reason is under each one)':'')+'.';aiBatchPaint()}
+function aiAcceptAll(f){const s=f==='subject'?T.subj:'',keys=Object.keys(T.ai||{}).filter(k=>T.ai[k].status==='ready'&&k.endsWith('|'+f+'|'+(s||'')));
+ if(!keys.length||locked())return;
+ if(!confirm('Use the AI version for '+keys.length+' remark'+(keys.length>1?'s':'')+'? Please make sure you have read them. You can still change any remark afterwards.'))return;
+ let n=0,skip=0;for(const k of keys){const p=k.split('|')[0];if(aiApplyKey(k,p,f,!!T.ai[k].editing,false))n++;else skip++}
+ T.aib={f,msg:n+' remark'+(n===1?'':'s')+' updated.'+(skip?' '+skip+' skipped because the remark was changed after the AI read it: accept those one by one.':''),bad:false};aiBatchPaint()}
 function parsePupilLines(text){const names=[],dobs=[];for(const ln of text.split('\n').map(x=>x.trim()).filter(Boolean)){const i=ln.lastIndexOf(',');let name=ln,dob='';
  if(i>0){const tail=ln.slice(i+1),d=pd(tail);if(d){dob=d;name=ln.slice(0,i).trim()}else if(/\d/.test(tail))throw new Error('Check the date of birth on this line: '+ln+' (use dd/mm/yyyy)')}
  names.push(name);dobs.push(dob)}return{names,dobs}}
@@ -569,11 +604,8 @@ const ACT={
  async rmpupil(b){if(!confirm('Remove this pupil from this term’s class list?'))return;await q(sb.from('roster').update({status:'removed'}).eq('pupil_id',b.dataset.id).eq('session_id',T.sid).eq('class_id',D.my.id));await tInit();render()},
  async admit(b){await q(sb.from('roster').update({status:'admitted'}).eq('pupil_id',b.dataset.id).eq('session_id',T.sid).eq('class_id',D.my.id));await tInit();flash('Pupil admitted to your class.')},
  async admitall(){await q(sb.from('roster').update({status:'admitted'}).eq('session_id',T.sid).eq('class_id',D.my.id).eq('status','pending'));await tInit();flash('All waiting pupils admitted.')},
- async allsub(b){if(T.busyAll)return;T.busyAll=1;document.querySelectorAll('[data-act="allsub"]').forEach(x=>x.disabled=true);
-  try{const s=b.dataset.s,rows=T.d.pupils.filter(p=>!T.d.E[p.id+'|'+s]).map(p=>({pupil_id:p.id,subject_id:s,session_id:T.sid}));
-   if(rows.length)await q(sb.from('pupil_subjects').upsert(rows,{onConflict:'pupil_id,subject_id,session_id',ignoreDuplicates:true}));await tInit();render()}
-  catch(e){try{await tInit();render()}catch(e2){}}
-  finally{T.busyAll=0}},
+ async allsub(b){const s=b.dataset.s,rows=T.d.pupils.filter(p=>!T.d.E[p.id+'|'+s]).map(p=>({pupil_id:p.id,subject_id:s,session_id:T.sid}));
+  if(rows.length)await q(sb.from('pupil_subjects').insert(rows));await tInit();render()},
  async submit(){if(!confirm('Submit results to the admin? You will not be able to edit afterwards.'))return;await q(sb.rpc('submit_class',{c:D.my.id,s:T.sid}));await tInit();flash('Results submitted to admin.')},
  async unlock(){await q(sb.from('submissions').update({status:'draft'}).eq('class_id',S.acls).eq('session_id',S.asid));await aLoad();flash('Unlocked. The teacher can edit again.')},
  async viewrep(b){const r=await q(sb.rpc('admin_report',{p:b.dataset.id,s:S.asid}));S.reps=[r];S.exp=null;S.from='admin';S.view='report';render()},
@@ -617,14 +649,10 @@ const ACT={
  async rsadd(){let r;try{r=parsePupilLines($('#rnm').value)}catch(e){return flash(e.message,true)}if(!r.names.length)return;
   await q(sb.rpc('add_pupils',{c:val('rac'),s:S.rs.to,names:r.names,dobs:r.dobs}));await aOver();await rsLoad();flash(r.names.length+' pupil(s) added and waiting for the class teacher to admit them.')},
  async rsadmitc(b){await q(sb.from('roster').update({status:'admitted'}).eq('session_id',S.rs.to).eq('class_id',b.dataset.id).eq('status','pending'));await aOver();await rsLoad();flash('Waiting pupils admitted.')},
- async aigo(b){const {p,f,s,m}=b.dataset,key=aiKey(p,f,s);T.ai=T.ai||{};if(locked())return;const cur=T.ai[key];if(cur&&cur.status==='loading')return;
-  const ta=aiField(p,f);if(!ta)return;const text=ta.value.trim();
-  if(text.length<3){T.ai[key]={status:'error',msg:'Type your observation first (at least a few words), then use the AI editor.'};return aiPaintKey(key)}
-  T.ai[key]={status:'loading',mode:m,orig:ta.value};aiPaintKey(key);
-  try{const r=await aiCall({action:'suggest',pupil_id:p,session_id:T.sid,field:f,subject_id:f==='subject'?s:undefined,mode:m,text:ta.value});
-   T.ai[key]=r.ok?{status:'ready',mode:m,orig:ta.value,sug:r.edited_remark,edit:r.edited_remark,id:r.id,notes:r.notes||'',editing:false}:{status:'error',msg:r.error||'The AI editor could not help this time. Please continue writing manually.'}}
-  catch(e){T.ai[key]={status:'error',msg:'The AI editor could not be reached. Please continue writing manually.'}}
-  aiPaintKey(key)},
+ async aigo(b){const {p,f,s,m}=b.dataset,key=aiKey(p,f,s);T.ai=T.ai||{};if(locked())return;const cur=T.ai[key];if(cur&&cur.status==='loading')return;await aiRun(p,f,s,m)},
+ async aibatch(b){if(locked())return;await aiBatch(b.dataset.f,b.dataset.m)},
+ aistop(){if(T.aib)T.aib.stop=true},
+ aiacceptall(b){aiAcceptAll(b.dataset.f)},
  aiaccept(b){aiApply(b,false)},
  aiuse(b){aiApply(b,true)},
  aiedit(b){const key=aiKey(b.dataset.p,b.dataset.f,b.dataset.s),st=T.ai[key];if(st&&st.status==='ready'){st.editing=true;aiPaintKey(key)}},
@@ -646,11 +674,9 @@ const ACT={
   await q(sb.from('remarks').upsert(rows,{onConflict:'pupil_id,session_id'}));flash(rows.length+' remark(s) filled in. You can edit any of them.')}
 };
 const CH={
- async enrol(t){const k=t.dataset.p+'|'+t.dataset.s;T.busy=T.busy||{};if(T.busy[k]){t.checked=!t.checked;return}T.busy[k]=1;t.disabled=true;
-  try{if(t.checked){await q(sb.from('pupil_subjects').upsert({pupil_id:t.dataset.p,subject_id:t.dataset.s,session_id:T.sid},{onConflict:'pupil_id,subject_id,session_id',ignoreDuplicates:true}));T.d.E[k]=1}
-   else{await q(sb.from('scores').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));await q(sb.from('progress_remarks').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));await q(sb.from('pupil_subjects').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));delete T.d.E[k];delete T.d.Sc[k];delete T.d.PR[k]}}
-  catch(e){try{await tInit();render()}catch(e2){}}      // the message is already showing; reload so the ticks show what is really saved
-  finally{delete T.busy[k];t.disabled=false}},
+ async enrol(t){if(t.checked)await q(sb.from('pupil_subjects').insert({pupil_id:t.dataset.p,subject_id:t.dataset.s,session_id:T.sid}));
+  else{await q(sb.from('scores').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));await q(sb.from('progress_remarks').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));await q(sb.from('pupil_subjects').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid))}
+  const k=t.dataset.p+'|'+t.dataset.s;if(t.checked)T.d.E[k]=1;else{delete T.d.E[k];delete T.d.Sc[k];delete T.d.PR[k]}},
  subj(t){T.subj=t.value;render()},
  async beh(t){const p=t.dataset.p,r=T.d.R[p]=T.d.R[p]||{pupil_id:p},b=r.behaviour=r.behaviour||{};b[t.dataset.k]=t.value;
   await q(sb.from('remarks').upsert({pupil_id:p,session_id:T.sid,behaviour:b},{onConflict:'pupil_id,session_id'}))},
