@@ -42,6 +42,19 @@ r = bad(J({ edited_remark: '[CHILD] is an excellent and outstanding mathematicia
 A('stronger praise than the teacher wrote is flagged (or rejected if it drifts)', (r.ok && /stronger words/.test(r.notes)) || r.code === 'TOO_DIFFERENT');
 r = bad(JSON.stringify({ edited_remark: '[CHILD] counts to twenty.', editing_mode: 'polish', class_level: 'Nursery', notes: 'Check the spelling of the second word.' }), '[CHILD] count to twenty');
 A("the AI's own note is passed on to the teacher", r.ok && /Check the spelling/.test(r.notes));
+// ---------- pronouns: never guess a child's gender
+A('the prompt tells the AI not to guess whether the child is a boy or a girl', P.SYSTEM_INSTRUCTION.includes('Do not guess whether the child is a boy or a girl'));
+const IN1 = 'shy. stutters word. difficulty in pronounciation', RW = x => J({ editing_mode: 'rewrite', edited_remark: x });
+r = bad(RW('The child is shy. He stutters on some words and has difficulty in pronunciation.'), IN1, 'rewrite');
+A('"he" when the teacher never said boy or girl: kept, but the teacher is warned to check', r.ok && /boy or a girl/.test(r.notes));
+r = bad(RW('The child is shy. She stutters on some words and has difficulty in pronunciation.'), IN1, 'rewrite');
+A('"she" in the same situation is flagged too', r.ok && /boy or a girl/.test(r.notes));
+r = bad(J({ edited_remark: 'She is shy and her pronunciation is improving, so she stutters less.' }), 'she is shy. her pronunciation improving. she stutter less');
+A('the teacher used she/her: no warning', r.ok && !/boy or a girl/.test(r.notes));
+r = bad(J({ edited_remark: 'He is shy and his pronunciation is improving.' }), 'she is shy. her pronunciation improving');
+A('the teacher wrote she but the AI switched to he: warned', r.ok && /boy or a girl/.test(r.notes));
+r = bad(RW('The child is shy. The child stutters on some words and has difficulty in pronunciation.'), IN1, 'rewrite');
+A('no pronouns at all: no warning', r.ok && !/boy or a girl/.test(r.notes));
 // ---------- provider adapter (network mocked)
 process.env.GEMINI_API_KEY = 'SECRET-KEY-123'; process.env.GEMINI_MODEL = 'test-model';
 const calls = []; const real = global.fetch;

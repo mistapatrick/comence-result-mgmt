@@ -81,6 +81,8 @@ function validateOutput(rawText, ctx) {
   if (sim < (ctx.mode === 'polish' ? 0.5 : 0.25)) notes.push('The AI changed more than usual. Please compare the two versions carefully.');
   if (inClaims.length) notes.push('Your remark mentions a developmental or health concern. Please check the wording carefully before it goes to parents.');
   const inPraise = matchesOf(PRAISE, ctx.input), newPraise = matchesOf(PRAISE, out).filter(w => !inPraise.includes(w));
+  const M = /\b(he|his|him|himself|boy)\b/i, F = /\b(she|her|hers|herself|girl)\b/i;
+  if ((M.test(out) && !M.test(ctx.input)) || (F.test(out) && !F.test(ctx.input))) notes.push('The AI used he/she (or his/her) but your note did not say whether the child is a boy or a girl. Please check the pronouns are correct.');
   if (newPraise.length) notes.push('The AI used stronger words than your note (' + newPraise.join(', ') + '). Please check they are fair.');
   return { ok: true, edited: out, notes: notes.join(' ').slice(0, 390), similarity: sim };
 }
