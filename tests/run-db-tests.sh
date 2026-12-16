@@ -1,0 +1,14 @@
+#!/bin/sh
+# Rebuilds a THROW-AWAY database from your SQL files and runs the database tests (name correction, guard, activity log).
+# Needs psql and a local PostgreSQL server you can create databases on. Never point this at your live Supabase.
+#   sh tests/run-db-tests.sh            (set PGHOST, PGPORT, PGUSER if needed)
+cd "$(dirname "$0")/.." || exit 1
+DB=${COMENCE_TEST_DB:-comence_test}
+dropdb --if-exists "$DB" >/dev/null 2>&1; createdb "$DB" || { echo "Could not create the test database"; exit 1; }
+export PGDATABASE=$DB
+psql -q -v ON_ERROR_STOP=1 -f tests/db-stub.sql >/dev/null 2>&1 || { echo "FAILED: tests/db-stub.sql"; exit 1; }
+for f in supabase/schema.sql supabase/update-[2-9]-*.sql supabase/update-10-*.sql; do
+  psql -q -v ON_ERROR_STOP=1 -f "$f" >/dev/null 2>&1 || { echo "FAILED to apply $f"; exit 1; }
+done
+psql -q -f tests/db.test.sql 2>&1 | grep -E "PASS|FAIL" | sed 's/^.*NOTICE:  //' | tee /tmp/db-test-output.txt
+echo; echo "passed: $(grep -c '^PASS' /tmp/db-test-output.txt)   failed: $(grep -c '^FAIL' /tmp/db-test-output.txt)"

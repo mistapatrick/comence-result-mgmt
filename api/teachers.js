@@ -42,7 +42,7 @@ module.exports = async (req, res) => {
     if (!me || !UUID.test(me.id || '')) return fail(401, 'Please log in again.');
 
     // 2. are they an approved admin, and a super admin?
-    const pr = await fetch(U + '/rest/v1/profiles?id=eq.' + enc(me.id) + '&select=role,is_super,active', { headers: svc });
+    const pr = await fetch(U + '/rest/v1/profiles?id=eq.' + enc(me.id) + '&select=role,is_super,active,full_name', { headers: svc });
     const pj = await pr.json();
     if (!pr.ok || !Array.isArray(pj)) return fail(500, 'The database needs the latest update (update 7) to be run first.');
     const prof = pj[0];
@@ -54,8 +54,15 @@ module.exports = async (req, res) => {
     if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { return fail(400, 'Bad request.'); } }
     if (!b || typeof b !== 'object') return fail(400, 'Bad request.');
 
-    const audit = (action, detail) => fetch(U + '/rest/v1/audit_log', { method: 'POST', headers: { ...svc, Prefer: 'return=minimal' },
-      body: JSON.stringify({ user_id: me.id, action, row_new: detail }) }).catch(() => {});
+    // every account action goes to the private audit trail AND to the admin Activity log (who, what, from which device address)
+    const WORDS = { ACCOUNT_CREATE: 'ACCOUNT_CREATED', ACCOUNT_RESET_PASSWORD: 'ACCOUNT_PASSWORD_RESET', ACCOUNT_DELETE: 'ACCOUNT_DELETED' };
+    const ip = (String(req.headers['x-real-ip'] || '') || String(req.headers['x-forwarded-for'] || '').split(',')[0]).trim().slice(0, 64) || null;
+    const audit = async (action, detail) => {
+      await fetch(U + '/rest/v1/audit_log', { method: 'POST', headers: { ...svc, Prefer: 'return=minimal' }, body: JSON.stringify({ user_id: me.id, action, row_new: detail }) }).catch(() => {});
+      await fetch(U + '/rest/v1/activity_log', { method: 'POST', headers: { ...svc, Prefer: 'return=minimal' },   // fails quietly until update 9 has been run
+        body: JSON.stringify({ user_id: me.id, user_name: prof.full_name || null, user_role: prof.role, category: 'account', action: WORDS[action] || action, entity: 'account',
+          entity_id: detail.target, detail: { email: detail.email, role: detail.role }, ip, user_agent: String(req.headers['user-agent'] || '').slice(0, 200) || null }) }).catch(() => {});
+    };
     const target = async (id) => {
       const r = await fetch(U + '/rest/v1/profiles?id=eq.' + enc(id) + '&select=id,role,is_super,email', { headers: svc });
       const a = await r.json();
