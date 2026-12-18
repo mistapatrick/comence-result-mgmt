@@ -723,8 +723,11 @@ const ACT={
  async rmpupil(b){if(!confirm('Remove this pupil from this term’s class list?'))return;await q(sb.from('roster').update({status:'removed'}).eq('pupil_id',b.dataset.id).eq('session_id',T.sid).eq('class_id',D.my.id));await tInit();render()},
  async admit(b){await q(sb.from('roster').update({status:'admitted'}).eq('pupil_id',b.dataset.id).eq('session_id',T.sid).eq('class_id',D.my.id));await tInit();flash('Pupil admitted to your class.')},
  async admitall(){await q(sb.from('roster').update({status:'admitted'}).eq('session_id',T.sid).eq('class_id',D.my.id).eq('status','pending'));await tInit();flash('All waiting pupils admitted.')},
- async allsub(b){const s=b.dataset.s,rows=T.d.pupils.filter(p=>!T.d.E[p.id+'|'+s]).map(p=>({pupil_id:p.id,subject_id:s,session_id:T.sid}));
-  if(rows.length)await q(sb.from('pupil_subjects').insert(rows));await tInit();render()},
+ async allsub(b){if(T.busyAll)return;T.busyAll=1;document.querySelectorAll('[data-act="allsub"]').forEach(x=>x.disabled=true);
+  try{const s=b.dataset.s,rows=T.d.pupils.filter(p=>!T.d.E[p.id+'|'+s]).map(p=>({pupil_id:p.id,subject_id:s,session_id:T.sid}));
+   if(rows.length)await q(sb.from('pupil_subjects').upsert(rows,{onConflict:'pupil_id,subject_id,session_id',ignoreDuplicates:true}));await tInit();render()}
+  catch(e){try{await tInit();render()}catch(e2){}}
+  finally{T.busyAll=0}},
  async submit(){if(!confirm('Submit results to the admin? You will not be able to edit afterwards.'))return;await q(sb.rpc('submit_class',{c:D.my.id,s:T.sid}));await tInit();flash('Results submitted to admin.')},
  async unlock(){await q(sb.from('submissions').update({status:'draft'}).eq('class_id',S.acls).eq('session_id',S.asid));await aLoad();flash('Unlocked. The teacher can edit again.')},
  async viewrep(b){const r=await q(sb.rpc('admin_report',{p:b.dataset.id,s:S.asid}));logEvent('REPORT_VIEWED',{pupil_id:b.dataset.id,session_id:S.asid,class_id:S.acls});S.reps=[r];S.exp=null;S.from='admin';S.view='report';render()},
@@ -819,9 +822,11 @@ const ACT={
   await q(sb.from('remarks').upsert(rows,{onConflict:'pupil_id,session_id'}));flash(rows.length+' remark(s) filled in. You can edit any of them.')}
 };
 const CH={
- async enrol(t){if(t.checked)await q(sb.from('pupil_subjects').insert({pupil_id:t.dataset.p,subject_id:t.dataset.s,session_id:T.sid}));
-  else{await q(sb.from('scores').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));await q(sb.from('progress_remarks').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));await q(sb.from('pupil_subjects').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid))}
-  const k=t.dataset.p+'|'+t.dataset.s;if(t.checked)T.d.E[k]=1;else{delete T.d.E[k];delete T.d.Sc[k];delete T.d.PR[k]}},
+ async enrol(t){const k=t.dataset.p+'|'+t.dataset.s;T.busy=T.busy||{};if(T.busy[k]){t.checked=!t.checked;return}T.busy[k]=1;t.disabled=true;
+  try{if(t.checked){await q(sb.from('pupil_subjects').upsert({pupil_id:t.dataset.p,subject_id:t.dataset.s,session_id:T.sid},{onConflict:'pupil_id,subject_id,session_id',ignoreDuplicates:true}));T.d.E[k]=1}
+   else{await q(sb.from('scores').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));await q(sb.from('progress_remarks').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));await q(sb.from('pupil_subjects').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));delete T.d.E[k];delete T.d.Sc[k];delete T.d.PR[k]}}
+  catch(e){try{await tInit();render()}catch(e2){}}      // the message is already showing; reload so the ticks show what is really saved
+  finally{delete T.busy[k];t.disabled=false}},
  subj(t){T.subj=t.value;render()},
  async beh(t){const p=t.dataset.p,r=T.d.R[p]=T.d.R[p]||{pupil_id:p},b=r.behaviour=r.behaviour||{};b[t.dataset.k]=t.value;
   await q(sb.from('remarks').upsert({pupil_id:p,session_id:T.sid,behaviour:b},{onConflict:'pupil_id,session_id'}))},
