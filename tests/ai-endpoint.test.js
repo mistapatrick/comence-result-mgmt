@@ -20,9 +20,12 @@ global.fetch = async (url, opt = {}) => {
   if (path.startsWith('/rest/v1/roster')) {   // what row-level security would allow
     const pid = decodeURIComponent(path.match(/pupil_id=eq\.([^&]+)/)[1]); const p = Object.values(pupils).find(x => x.id === pid); if (!p) return J([]);
     const c = classes[p.cls]; const allowed = (profiles[call] && profiles[call].role === 'admin') || (c.teacher === call && profiles[call] && profiles[call].active);
-    return J(allowed ? [{ class_id: c.id, classes: { level: c.level }, pupils: { full_name: p.name } }] : []);
+    if (/gender/.test(path) && st.noGenderColumn) return J({ message: 'column pupils_1.gender does not exist' }, false, 400);   // before update 11
+    return J(allowed ? [{ class_id: c.id, classes: { level: c.level }, pupils: /gender/.test(path) ? { full_name: p.name, gender: p.gender || null } : { full_name: p.name } }] : []);
   }
   if (path.startsWith('/rest/v1/submissions')) { const cid = path.match(/class_id=eq\.([^&]+)/)[1]; return J(st.locked && cid === classes.nur.id ? [{ status: 'submitted' }] : []); }
+  if (path.startsWith('/rest/v1/progress_remarks')) return J(st.prog || []);
+  if (path.startsWith('/rest/v1/remarks?')) return J(st.rem ? [st.rem] : []);
   if (path.startsWith('/rest/v1/pupil_subjects')) return J(st.enrolled ? [{ subject_id: SUBJ, subjects: { name: 'Number Work' } }] : []);
   if (path.startsWith('/rest/v1/rpc/ai_usage_counts')) return J([st.counts]);
   if (path === '/rest/v1/remark_suggestions' && m === 'POST') { log.inserts.push(JSON.parse(opt.body)); return st.insertFails ? J({}, false, 403) : J([{ id: id(900) }]); }
@@ -146,5 +149,67 @@ const reply = (text) => async () => J({ candidates: [{ finishReason: 'STOP', con
   // ---- the master key is never used
   A("the Supabase MASTER key was never used: every database call carried the caller's own token (row-level security applies)", log.auths.length > 0 && log.auths.every(a => a.startsWith('Bearer tok-')) && !log.auths.some(a => a.includes('SERVICE-MASTER')));
   A('no unexpected database paths were called', log.ghost.length === 0);
+  // ---- recorded gender (update 11)
+  st.gemini = polite; log.gemini.length = 0; pupils.nur.gender = 'Female';
+  r = await call(T1, sug());
+  const pg = log.gemini[0].body.contents[0].parts[0].text;
+  A('GENDER: a pupil recorded as a girl: the AI is told to use she/her (and still no name is sent)', r.c === 200 && /records \[CHILD\] as a girl/.test(pg) && /she, her and hers/.test(pg) && !/Ada|Bello/.test(pg));
+  st.gemini = reply(JSON.stringify({ edited_remark: '[CHILD] counts to twenty, and he plays nicely with his friends.', editing_mode: 'polish', class_level: 'Nursery', notes: '' }));
+  r = await call(T1, sug());
+  A('GENDER: if the AI still writes he/his for a girl, the teacher is warned to check the pronouns', r.c === 200 && /recorded as a girl/.test(r.j.notes || ''));
+  st.gemini = polite; log.gemini.length = 0; delete pupils.nur.gender;
+  r = await call(T1, sug());
+  A('GENDER: no gender recorded: no pronoun instruction, the no-guessing rule stays', r.c === 200 && !/records \[CHILD\] as a (boy|girl)/.test(log.gemini[0].body.contents[0].parts[0].text));
+  st.noGenderColumn = true; pupils.nur.gender = 'Male'; log.gemini.length = 0;
+  r = await call(T1, sug());
+  A('GENDER: before update 11 is run, the editor still works (asks without gender)', r.c === 200 && r.j.ok && !/records \[CHILD\] as a boy/.test(log.gemini[0].body.contents[0].parts[0].text));
+  st.noGenderColumn = false; delete pupils.nur.gender;
+  // ---- proprietress's remark, written by the AI from the teacher's remarks (admin accounts)
+  // each call changes the attendance a little, so the double-click guard (same request within 4 seconds) does not trip
+  const head = (over = {}) => { if (st.rem && st.rem.days_open) st.rem.days_present = 40 + (++n % 20); return { action: 'suggest', pupil_id: pupils.nur.id, session_id: S, field: 'head', mode: 'generate', ...over }; };
+  st.prog = [{ remark: 'Ada can count from 1 to 10 and recognises the colours red and blue.', subjects: { name: 'Number Work', sort: 2 } }, { remark: 'Ada enjoys songs and rhymes but finds tracing letters difficult.', subjects: { name: 'Literacy', sort: 1 } }];
+  st.rem = { teacher_remark: 'Ada is friendly and plays well with her classmates.', days_present: 58, days_open: 60 };
+  const headReply = txt => async (opt, rec) => J({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ edited_remark: typeof txt === 'function' ? txt(rec) : txt, editing_mode: 'generate', class_level: 'Nursery', notes: '' }) }] } }] });
+  const good = '[CHILD] has had a happy term, enjoying songs and rhymes and playing well with classmates. Counting to 10 and naming colours are real strengths. Tracing letters is still difficult, so a little practice at home will help.';
+  st.gemini = headReply(good); log.gemini.length = 0; log.inserts.length = 0;
+  r = await call(T1, head());
+  A('HEAD: a teacher cannot write the proprietress\'s remark', r.c === 403 && r.j.code === 'ADMIN_ONLY' && log.gemini.length === 0);
+  r = await call(ADM, head());
+  const hp = log.gemini[0] && log.gemini[0].body.contents[0].parts[0].text, hs = log.gemini[0] && JSON.stringify(log.gemini[0].body);
+  A('HEAD: the admin gets a remark written from the teacher\'s remarks, with the first name put back', r.c === 200 && r.j.ok && /^Ada has had a happy term/.test(r.j.edited_remark) && r.j.editing_mode === 'generate');
+  A('HEAD: the AI is given every subject remark (in subject order), the general remark and attendance', /Literacy: \[CHILD\] enjoys songs[\s\S]*Number Work: \[CHILD\] can count[\s\S]*general remark: \[CHILD\] is friendly[\s\S]*present \d+ of 60 days/.test(hp));
+  A('HEAD: PRIVACY: no name, admission number or id is sent', !/Ada|Bello/.test(hs) && !hs.includes(pupils.nur.id) && !/CNP\//.test(hs));
+  A('HEAD: the proprietress instruction is used (overall view, strengths, next step, no subject list)', /proprietress's remark/.test(JSON.stringify(log.gemini[0].body)) && /do not list the subjects one by one/i.test(JSON.stringify(log.gemini[0].body)));
+  const hrow = log.inserts[log.inserts.length - 1];
+  A('HEAD: the suggestion is recorded as field head / mode generate, with what it was based on', hrow && hrow.field === 'head' && hrow.mode === 'generate' && hrow.subject_id === null && /Literacy: Ada enjoys/.test(hrow.original_text) && /^Ada has had/.test(hrow.suggested_text));
+  st.locked = true; r = await call(ADM, head()); st.locked = false;
+  A('HEAD: works after the class teacher has submitted (that is when the proprietress writes)', r.c === 200 && r.j.ok);
+  st.gemini = headReply('[CHILD] has autism and finds tracing letters difficult, but enjoys songs and rhymes with classmates.'); log.gemini.length = 0;
+  r = await call(ADM, head());
+  A('HEAD: a diagnosis the teacher never wrote is refused (after one fresh try)', r.c === 502 && r.j.code === 'UNSUPPORTED_CLAIM' && log.gemini.length === 2);
+  let first = true; st.gemini = headReply(() => { if (first) { first = false; return '[CHILD] scored 95 in counting songs and rhymes with classmates.'; } return good; }); log.gemini.length = 0;
+  r = await call(ADM, head());
+  A('HEAD: an unusable first answer gets one fresh try, and the good second answer is used', r.c === 200 && r.j.ok && log.gemini.length === 2 && /Your previous answer could not be used/.test(log.gemini[1].body.contents[0].parts[0].text));
+  st.gemini = headReply('[CHILD] is a lovely member of our school family and we wish a wonderful holiday.'); 
+  r = await call(ADM, head());
+  A('HEAD: a stock sentence unrelated to the teacher\'s remarks is refused', r.c === 502 && r.j.code === 'TOO_DIFFERENT');
+  st.gemini = headReply(good); const keep = st.prog; st.prog = []; st.rem = { teacher_remark: '' };
+  r = await call(ADM, head());
+  A('HEAD: no teacher remarks yet: the admin is told why, and nothing is sent to the AI', r.c === 400 && r.j.code === 'NO_SOURCE');
+  st.prog = [{ remark: 'Ada is doing well. Call mum on 08031234567.', subjects: { name: 'Literacy', sort: 1 } }]; st.rem = null; log.gemini.length = 0;
+  r = await call(ADM, head());
+  A('HEAD: a phone number inside a teacher\'s remark stops the request before anything is sent', r.c === 400 && r.j.code === 'SOURCE_PERSONAL' && log.gemini.length === 0);
+  st.prog = keep; st.rem = { teacher_remark: 'Ada is friendly.', days_open: 60 }; pupils.nur.gender = 'Female'; log.gemini.length = 0;
+  r = await call(ADM, head());
+  A('HEAD: a recorded gender is passed on so the remark can say she/her', r.c === 200 && /records \[CHILD\] as a girl/.test(log.gemini[0].body.contents[0].parts[0].text));
+  st.gemini = headReply(good.replace('a little practice', 'he needs a little practice'));
+  r = await call(ADM, head());
+  A('HEAD: a wrong pronoun for the recorded gender is flagged to the proprietress', r.c === 200 && /recorded as a girl/.test(r.j.notes));
+  delete pupils.nur.gender;
+  r = await call(ADM, head({ pupil_id: pupils.pri.id }));
+  A('HEAD: Primary classes are not covered (Nursery section only)', r.c === 403 && r.j.code === 'NOT_AVAILABLE');
+  r = await call(ADM, head({ mode: 'polish' }));
+  A('HEAD: only the "generate" mode is accepted for the proprietress\'s remark', r.c === 400 && r.j.code === 'BAD_INPUT');
+  st.prog = null; st.rem = null; st.gemini = polite;
   console.log(ok ? 'ALL_PASS (' + checks + ' checks)' : 'SOME_FAIL'); process.exit(ok ? 0 : 1);
 })();

@@ -195,6 +195,23 @@ Ready-made remarks offered to the class teacher and the proprietress are limited
 
 **What changed (and what did not):** new `api/remark-ai.js`, `api/_lib/` (prompt, provider adapter, safety checks), `supabase/update-8-ai-remarks.sql` (two new tables only), `tests/`. In `app.js` 55 lines were added and 3 existing lines were changed only by inserting the AI panel; `style.css` only had rules added at the end. Score entry, grading, positions, report layouts, PDF printing, login and every other file are untouched.
 
+### Update 11 (12 Dec 2026): AI editor fixes and whole-class polishing
+**Why:** the editor sometimes gave the teacher's remark back word for word instead of polishing it.
+- **Stronger instructions** (`remark-prompt.js`, version `2026-12-12.3`): the brief's wording is kept, followed by a clear statement that rough notes must always be corrected, a British English report style guide and three made-up before/after examples, and the rule (from the 12 Dec trial) not to guess whether the child is a boy or a girl; if the AI adds he or she anyway, the teacher is asked to check.
+- **Second try:** if the AI hands a rough note back unchanged, the server asks once more with a firmer instruction. If it is still unchanged the teacher sees "The AI gave your remark back without correcting it. Try Rewrite remark, or edit it yourself." A note that is already correct comes back with "The AI found nothing to correct".
+- **Gemini settings:** newer Gemini models think before answering and that thinking used up the old 2048-token allowance, giving empty or cut-off replies. Now 8192 tokens, a low thinking level, Google's default temperature, and the model's thought text is ignored. If a model refuses a setting, a simpler request is tried.
+- **Fewer false rejections:** a reply that labels the mode or class differently is accepted; a misspelt word and its correction count as the same word when comparing; `[CHILD]` added by the AI simply becomes the first name.
+- **Whole class:** on the Subject remarks and General remarks pages of a Playgroup, Pre-Nursery or Nursery class there is now a **Polish all remarks** / **Rewrite all remarks** bar. It sends the remarks one at a time (waiting and retrying when the AI service says to slow down), shows each suggestion under its remark, then **Accept all** puts them in. A remark the teacher changed after the AI read it is never overwritten by Accept all. Nothing changes until the teacher accepts.
+- **The child's first name, not "the child":** the AI writes a name placeholder that the server fills with the pupil's first name (the name itself is never sent to the AI). If the AI still writes "the child" or "this pupil", the server swaps in the first name.
+- **Review buttons** under each suggestion: **Accept**, **Continue editing**, **Polish again** (asks the AI once more; the earlier suggestion is recorded as not used) and **Reject**.
+- If the page cannot reach the AI editor, each remark now says "The AI editor is unavailable right now (reason)" instead of the buttons silently not appearing.
+- **Limits** now default to 150 requests per teacher per hour and 1,500 per school per day (a whole class is one request per remark). `AI_HOURLY_LIMIT` / `AI_DAILY_LIMIT` still override them.
+- `vercel.json`: the AI function may run for 60 seconds (two tries); Sentry's script host `browser.sentry-cdn.com` is allowed (the Sentry loader fetches its code from there, which the old rule blocked).
+- `config.js`: removed a stray space before the Supabase address.
+- No database change: `update-8-ai-remarks.sql` is still the only AI script.
+
+**Model:** Google lists `gemini-2.5-*` as legacy and has shut down `gemini-2.0-*`. If `GEMINI_MODEL` is one of those, change it to a current Flash model from AI Studio (for example `gemini-3.6-flash`; Flash-Lite models are cheaper but write less well) and redeploy.
+
 ### Where the AI code is (file map)
 | File | What it is |
 |---|---|
@@ -218,7 +235,7 @@ Ready-made remarks offered to the class teacher and the proprietress are limited
 1. Google AI Studio (aistudio.google.com) > **Get API key**. Copy the exact ID of a small Flash or Flash-Lite model that your account lists for the free tier.
 2. Vercel variables: `AI_PROVIDER` = `gemini` (or leave it unset), `GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_EDITOR_ENABLED` = `1`.
 
-Either way: tick **Preview** first (Production later), mark keys **Sensitive**, then redeploy. Optional for both: `AI_HOURLY_LIMIT` (default 30 per teacher), `AI_DAILY_LIMIT` (default 300 for the school), `AI_MAX_CHARS` (default 800), `AI_SEND_SUBJECT` = `1` to also send the subject name.
+Either way: tick **Preview** first (Production later), mark keys **Sensitive**, then redeploy. Optional for both: `AI_HOURLY_LIMIT` (default 150 per teacher), `AI_DAILY_LIMIT` (default 1500 for the school), `AI_MAX_CHARS` (default 800), `AI_SEND_SUBJECT` = `1` to also send the subject name.
 
 **Check it:** log in as admin, open **Remark bank**, press **Test the AI connection**. It sends a made-up sentence (no pupil data) and says in plain words what is wrong if anything is. To compare providers, run the pilot with one, then change `AI_PROVIDER` and the matching key/model and run the same real notes again.
 
@@ -237,7 +254,7 @@ Either way: tick **Preview** first (Production later), mark keys **Sensitive**, 
 6. **Rollback:** set `AI_EDITOR_ENABLED` to `0` (instant, no redeploy needed for the buttons to vanish after a refresh), or revert the merge. To remove the data: `drop table remark_suggestions, ai_usage; drop function ai_usage_counts(), purge_ai_suggestions(int);` Existing remarks are never affected.
 
 ### Tests
-Run with plain `node` (no packages): `node tests/ai-unit.test.js` (50 checks: prompt, privacy, safety checks, Gemini and Groq handling) and `node tests/ai-endpoint.test.js` (55 checks: who may use it, locked classes, limits, failures, audit record, both providers, master key never used).
+Run with plain `node` (no packages): `node tests/ai-unit.test.js` (61 checks: prompt, privacy, safety checks, Gemini and Groq handling) and `node tests/ai-endpoint.test.js` (58 checks: who may use it, locked classes, limits, failures, the unchanged-reply retry, audit record, both providers, master key never used). `node tests/ai-batch.test.js` (16 checks: Polish all and Accept all on the page) needs `npm install jsdom@24` and the Supabase library, like `session.test.js`.
 
 **Needs you, on the preview link with your key (cannot be done without it):** (1)-(4) a teacher in Playgroup, Pre-Nursery and Nursery tries Polish and Rewrite on real rough notes and confirms meaning is kept and nothing is invented; (11) remove `GEMINI_API_KEY` and confirm the friendly message; (12) set a wrong `GEMINI_MODEL` and confirm manual writing still works; then Accept, Edit, Reject on a real pupil and confirm the remark and the printed progress report.
 
@@ -256,38 +273,50 @@ Run with plain `node` (no packages): `node tests/ai-unit.test.js` (50 checks: pr
 - To go back to the old behaviour, add `KEEP_LOGIN: true` to `config.js`. Change the inactivity time with `IDLE_MINUTES`.
 - Tested with the real Supabase library: after logging in, the login is in session storage and nothing is left in permanent storage; a fresh browser session shows the login page (`tests/session.test.js`).
 
-## Update 12: fixes found while testing on the live preview
-**1. "duplicate key value violates unique constraint pupil_subjects_pkey" on the Subjects taken step.** Cause: pressing an **All** button twice, or ticking a box again while the first tick was still being saved (slow connection), sent the same tick to the database twice, and the second copy was refused. Fix: ticks are now saved in a way that ignores repeats, the buttons and boxes switch off while a save is running, and if anything does fail the ticks are reloaded so the screen shows exactly what is saved. This was reproduced with the old code and confirmed fixed (`tests/screens.test.js`).
-**2. "The AI only repeated my remark."** It had in fact corrected it ("word" to "words", "pronounciation" to "pronunciation", and added the full stop), but the changes were hard to see. The review panel now **highlights every change**: crossed-out words on the left, corrected or new words highlighted on the right, with a line such as "3 changes highlighted" or "The AI made no changes". If a remark already reads correctly, it says so.
-**Polish or Rewrite?** *Polish* is deliberately cautious: it fixes spelling, grammar, punctuation and tenses but keeps the teacher's own words and short style, so telegraphic notes ("Shy. Playful. No concentration.") stay short. *Rewrite* turns the same notes into full, flowing sentences for parents. If you want fuller sentences, use **Rewrite remark**. Either way nothing is used until the teacher chooses Accept.
-**3. No guessing of boy or girl.** Names are removed before sending, so the AI cannot know a child's sex. The instructions now tell it to use he/she only if the teacher did, and otherwise "the child". If a suggestion still contains he/she that the teacher did not use, a yellow note asks the teacher to check the pronouns. (Prompt version is now `2026-12-03.1`; every stored suggestion records the version that produced it.)
+## Correcting a pupil's name (update 10)
 
-## Update 13: Activity log for the super admin and the owner (database update 9)
-**What it is:** a new **Activity log** tab, visible only to the super admin and admin accounts (for example the proprietress). Teachers cannot see it, and nobody can edit or delete lines through the portal.
-**What it records:** sign-ins, sign-outs and automatic logouts (with the device address and browser as seen by the server); scores, remarks and subject ticks (many quick saves become one line such as "5 changes until 10:31"); class submitted and unlocked; pupils added, admitted, removed, deleted and renamed; parent PINs issued and parents opening reports; reports viewed or printed by an admin; account created, password reset and account deleted; class teacher, term and roster-lock changes; the AI editor (each request, and **why it failed**); Excel exports and imports; and the log's own exports and clearing.
-**What it never stores:** the text of remarks, the scores, passwords or PINs. Parents' device addresses are not stored.
-**Also added:** a **Last active** column on the Accounts tab, an **Export to Excel** button (filtered), filters by date, person and type, a search box, and for the super admin only **Clear lines older than 1 year**.
-**To switch on:** run `supabase/update-9-activity-log.sql` once in the Supabase SQL Editor, then deploy the new files. Until it is run, the tab explains what to do and everything else works as before.
-**Good to know:**
-- Closing the browser does not create a "logged out" line; the next login does.
-- Failed login attempts are not in this log. Supabase keeps them under Authentication > Logs in its dashboard.
-- Logging can never stop real work: if a log line cannot be written, the teacher's save still goes through.
-- Device addresses and names are personal data. Keep the log for as long as you need (for example one year), tell staff that sign-ins are recorded, and use the clearing button when lines are no longer needed.
-- Cross-check for the AI editor: **AI editor request failed** lines show the reason code (QUOTA, MODEL, AUTH, TIMEOUT...), so "why is the AI not working?" can be answered from this tab.
+Teachers can fix a misspelt name on the **Pupils** tab with the **Correct name** button beside each pupil.
 
-## Update 14: Teachers can correct a wrongly spelt pupil name (database update 10)
-**For teachers:** on **2 Pupils**, each pupil has a **Correct name** button. Type the corrected name and press Save (or Enter; Escape cancels). It works for pupils in your own class this term, also for pupils waiting to join your class, and stops once the class is submitted (the admin can unlock it, and the admin can still correct names after submission).
-**Rules, enforced by the database and not only by the screen:**
-- letters, spaces, hyphens, apostrophes and full stops only, 2 to 120 characters; extra spaces are tidied;
-- it must still look like the same name (a spelling correction). Turning one child into a clearly different name is refused for teachers; the admin is not limited. If it is a different child, use Remove and add the right pupil;
-- the admission number, the class, the scores and the parent's PIN do not change; the corrected name shows on all of that pupil's reports, including earlier terms;
-- at most 30 corrections per teacher per hour; every correction is recorded in the audit trail and in the Activity log with the old and the new name.
-**A gap closed at the same time:** until now the database allowed a teacher to change any detail of a pupil in their class (name, admission number, class, parent email) by calling the API directly, with no record. The portal never offered it, but it was possible. After update 10 a teacher can change only the date of birth directly; everything else goes through controlled functions or the admin.
-**To switch on:** run `supabase/update-10-correct-pupil-name.sql` once in Supabase (it works with or without update 9), then deploy the new files.
-**Not included yet:** a Correct name button for the admin on the admin screens. The admin can already correct names through the same function; tell me if you want the button.
+- It works while the class is not submitted, whether the roster is open or locked. The admin can correct any name at any time.
+- The admission number, class, scores and parent PIN stay the same. Every correction is recorded in the audit trail.
+- A teacher can only fix spelling. A completely different name is refused.
+- **Add new pupils** and **Admit** are unchanged. They appear only while the admin has the term's roster open (Admin, Terms, "Roster open") and the class has not been submitted.
 
-## Order of the SQL files for a fresh database
-`schema.sql`, then `update-2` to `update-10` in numerical order (update 8 AI tables, update 9 activity log, update 10 name correction). For an existing live database run only the ones you have not run yet.
+Run `supabase/update-10-correct-pupil-name.sql` once in the Supabase SQL Editor before deploying the new `app.js`. Check with `node tests/pupils.test.js`.
 
-## Tests in this package
-`node tests/ai-unit.test.js`, `node tests/ai-endpoint.test.js`, `node tests/accounts-api.test.js` (plain Node). `node tests/screens.test.js` and `node tests/session.test.js` need `npm install jsdom@24` (and the Supabase library file for the session test). `sh tests/run-db-tests.sh` rebuilds a throw-away PostgreSQL database from your SQL files and checks name correction, the pupil guard and the activity log (never point it at your live Supabase). `node tests/verify-package.js` checks that all files are present and consistent.
+## Pupil gender and parent navigation (update 11)
+
+**Gender**
+- New pupils need a gender. Teachers type it at the end of each line on the Pupils tab, and the admin does the same on the School roster tab: `Aisha Bello, 14/03/2019, F` (M, F, Male, Female, boy or girl are all accepted; the date of birth stays optional for the admin).
+- Pupils already in the system start blank. The Pupils tab flags them and has a **Gender** column to fill in. The admin can also set it on each pupil's card under Reports.
+- Class teachers can change a gender in their own class until the class is submitted. The admin can change it at any time. Every change is recorded in the audit trail.
+- The gender is printed beside the pupil's name on terminal and progress reports.
+- The AI remark editor uses he/she for pupils with a recorded gender, and warns the teacher if a suggestion uses the wrong pronoun. Without a recorded gender it keeps using the first name.
+- Excel export, template and import include a Gender column. Blank Gender cells in an import leave the recorded gender unchanged.
+
+**Parents**
+- An open report has **Check another child** (back to an empty admission number and PIN form) and **Exit**. Both clear the report from the screen. The phone's Back button does the same as Check another child.
+
+**Admission numbers**
+- One pupil keeps one admission number for their whole stay. Carrying a class into the next term, promotion, repetition, removal from a term list and restoring all reuse the same pupil record. A new number is only created when a pupil is added for the first time, following the year of that session (CNP/27/… for 2027/2028). `tests/db-gender.test.sql` checks this.
+- Two things do lose the number: the admin's **Delete** and **Delete all pupils in this class** remove the pupil from every term. A child who leaves should be **Removed** from the term list, not deleted.
+
+**Install order:** run `update-10-correct-pupil-name.sql` (if not already run), then `update-11-pupil-gender.sql`, in the Supabase SQL Editor. Then deploy the files.
+Checks: `node tests/pupils.test.js`, `node tests/ai-unit.test.js`, `node tests/ai-endpoint.test.js`; database: run `tests/db.test.sql`, apply update 11, then `tests/db-gender.test.sql` on a throw-away database.
+
+## Proprietress's AI remark, remark bank pronouns, parents in the activity log, re-admission (updates 9 and 12)
+
+**Proprietress's remark written by the AI (Nursery section, admin accounts only)**
+- On the admin **Reports** tab, each Nursery pupil has **✨ Write with AI** under the proprietress's remark. The AI reads that pupil's subject remarks, the class teacher's general remark and attendance, and drafts a 2–3 sentence remark: an overall view, one or two strengths the teacher reported, a gentle next step, and an encouraging close.
+- The draft appears beside the current remark with **Accept**, **Edit**, **Write again** and **Reject**. Nothing changes until it is accepted. It works after the class teacher has submitted.
+- **Write for N pupils without a remark** drafts the whole class; **Accept all** then fills only the empty remarks. Hand-written remarks are never replaced in bulk.
+- The same safety rules as the teacher editor apply: no names or admission numbers are sent, nothing the teacher did not write may be added (numbers, diagnoses), stronger praise and wrong pronouns are flagged, and every draft and decision is kept in the history.
+
+**Ready-made remarks (both banks)** now get the pupil's first name and the right he/she when chosen, with no AI. Bank remarks may use `{name}`, `{he}`, `{his}`, `{him}`, `{himself}` (or `{He}` … at the start of a sentence), or plain "he/she", "his/her". A remark starting with a verb ("Is making steady progress") becomes "Aisha is making steady progress". With no gender recorded, the first name is used.
+
+**Activity log** (admin tab, from update 9) now includes parents: each report opened with a PIN (pupil, term, device address, browser and phone model where the phone reports it) and each failed attempt with the admission number typed and the reason. The PIN itself is never recorded. It also records gender changes and re-admissions. Account actions (create, reset, delete) are logged by `api/teachers.js`.
+
+**Re-admit by admission number** (School roster tab): type one or more admission numbers, **Look up** shows each pupil's last class and term, choose the class, tick **Admit straight away** or leave them waiting for the class teacher, then **Re-admit**. The pupil keeps the same record and admission number.
+
+**Install order:** in the Supabase SQL Editor run `update-9-activity-log.sql` (if not already run), then `update-10…` and `update-11…` (if not already run), then `update-12-parents-readmit-head-ai.sql`. Then deploy. No new Vercel settings are needed.
+Checks: `node tests/admin.test.js`, `tests/ai-endpoint.test.js`, `tests/pupils.test.js`; database: `tests/db-update12.test.sql` after `db-gender.test.sql`.

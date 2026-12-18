@@ -98,5 +98,13 @@ const good = { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '
   A('Groq: the key never appears in any error', gerrs.every(e => !JSON.stringify([e.message, e.code, e.status]).includes('GROQ-SECRET-9')));
   A('switching provider changes nothing else: AI_PROVIDER=gemini goes back to Gemini', (process.env.AI_PROVIDER = 'gemini', V.config().provider === 'gemini' && V.config().keyVar === 'GEMINI_API_KEY'));
   delete process.env.AI_PROVIDER;
+  // ---- recorded gender (update 11)
+  { const P = require(require('path').join(__dirname, '..', 'api', '_lib', 'remark-prompt.js'));
+    const pb = P.buildPrompt({ group: 'Nursery', mode: 'polish', text: '[CHILD] play nice', gender: 'Male' }).user, pn = P.buildPrompt({ group: 'Nursery', mode: 'polish', text: '[CHILD] play nice' }).user;
+    A('GENDER: a boy gets the he/him/his instruction; a blank gender gets none', /records \[CHILD\] as a boy/.test(pb) && /he, him and his/.test(pb) && !/records \[CHILD\] as/.test(pn));
+    const g = (out, gender) => G.validateOutput(J({ edited_remark: out }), { mode: 'polish', group: 'Nursery', input: '[CHILD] play nice with friends', gender });
+    A('GENDER: correct pronouns for the recorded gender raise no pronoun note', !/pronoun/.test(g('[CHILD] plays nicely with her friends.', 'Female').notes));
+    A('GENDER: wrong pronouns for the recorded gender raise a note', /recorded as a boy/.test(g('[CHILD] plays nicely with her friends.', 'Male').notes));
+    A('GENDER: no gender recorded and the AI guessed: the teacher is asked to check, and told where to record it', /no gender is recorded/.test(g('[CHILD] plays nicely with her friends.').notes)); }
   global.fetch = real; console.log(ok ? 'ALL_PASS (' + n + ' checks)' : 'SOME_FAIL'); process.exit(ok ? 0 : 1);
 })();

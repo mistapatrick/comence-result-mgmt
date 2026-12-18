@@ -73,6 +73,31 @@ function pstat(d,p,ctx){
 const hasSig=s=>!!(s&&(s.image||s.typed_name));
 const ctxFor=(d,ses)=>({resume:ses&&ses.resume_date,tsig:hasSig(d.sig),psig:!!D.psig});
 function avgOf(d,p){const t=d.subjects.filter(s=>d.E[p.id+'|'+s.id]).map(s=>d.Sc[p.id+'|'+s.id]).filter(v=>v&&v.ca!=null&&v.exam!=null).map(v=>v.ca+v.exam);return t.length?t.reduce((a,b)=>a+b,0)/t.length:null}
+/* ---------- ready-made remarks: put in the pupil's name and the right he/she ---------- */
+// Works for both the class teacher's and the proprietress's remark bank, with no AI and no network.
+//  * {name}, {he}, {his}, {him}, {himself} (and {He}, {His} …) in a bank remark become the pupil's first name and pronouns;
+//  * "he/she", "his or her", "(s)he" and the like become the right word, or the first name when no gender is recorded;
+//  * a he/she word that does not match the recorded gender is corrected;
+//  * a remark that starts with a verb ("Is making steady progress…") gets the first name in front: "Aisha is making…".
+const PRO={Male:{he:'he',his:'his',him:'him',himself:'himself',hers:'his'},Female:{he:'she',his:'her',him:'her',himself:'herself',hers:'hers'}};
+const FRAG=/^(Is|Has|Was|Can|Could|Should|Must|Will|Would|Does|Did|Needs|Shows|Showed|Enjoys|Works|Worked|Keeps|Makes|Made|Tries|Takes|Loves|Likes|Participates|Reads|Writes|Speaks|Plays|Displays|Demonstrates|Gets|Seems|Appears|Remains|Continues|Learns|Follows|Listens|Responds|Relates|Interacts|Communicates|Expresses|Understands|Knows|Uses|Pays|Requires|Settles|Settled|Behaves|Performs|Achieved|Copes|Mixes|Shares|Recognises|Recognizes|Identifies|Counts|Draws|Sings|Attempts|Struggles|Finds)\b/;
+const NOUNLESS=/^(to|and|or|but|with|in|on|at|for|from|about|as|so|if|when|because|more|again|very|well|too|up|out|back|a|an|the|this|that|today|now|always|often|to|by|into|over|through|during|until|than|also)$/i;
+function personalise(text,pupil){let t=String(text||'');if(!pupil)return t;
+ const first=(String(pupil.full_name||'').trim().split(/\s+/)[0])||'',g=PRO[pupil.gender]||null,poss=first+'’s';
+ const cap=(w,like)=>like&&like[0]===like[0].toUpperCase()?w.charAt(0).toUpperCase()+w.slice(1):w;
+ // 1. placeholders
+ t=t.replace(/\{(name|he|his|him|himself|hers)\}/gi,(m,k)=>{const lk=k.toLowerCase();const w=lk==='name'?first:g?g[lk]:(lk==='his'||lk==='hers'?poss:lk==='himself'?first:first);return lk==='name'?w:cap(w,k)});
+ // 2. "he/she", "his or her", "(s)he" …
+ const pairs=[[/\b(he\s*\/\s*she|she\s*\/\s*he|he or she|she or he|\(s\)he|s\/he)\b/gi,'he',first],[/\b(his\s*\/\s*her|her\s*\/\s*his|his or her|her or his)\b/gi,'his',poss],[/\b(him\s*\/\s*her|her\s*\/\s*him|him or her|her or him)\b/gi,'him',first],[/\b(himself\s*\/\s*herself|herself\s*\/\s*himself|himself or herself)\b/gi,'himself',first]];
+ for(const [re,k,none] of pairs)t=t.replace(re,m=>cap(g?g[k]:none,m));
+ // 3. a pronoun that does not match the recorded gender
+ if(g&&pupil.gender==='Male')t=t.replace(/\b(she|herself|hers)\b/gi,m=>cap({she:'he',herself:'himself',hers:'his'}[m.toLowerCase()],m)).replace(/\bher\b(\s+)?([\w’']+)?/gi,(m,sp,nx)=>{const w=nx&&!NOUNLESS.test(nx)?'his':'him';return cap(w,m)+(sp||'')+(nx||'')});
+ if(g&&pupil.gender==='Female')t=t.replace(/\b(he|his|him|himself)\b/gi,m=>cap({he:'she',his:'her',him:'her',himself:'herself'}[m.toLowerCase()],m));
+ // 4. sentences that start with a verb: the first gets the name, later ones he/she (or the name again)
+ let named=new RegExp('(^|[^\\p{L}])'+first.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}])','u').test(t);
+ t=t.replace(/(^|[.!?]\s+)([A-Z][a-z]+)/g,(m,lead,w)=>{if(!FRAG.test(w)||!first)return m;const sub=!named?first:g?cap(g.he,'X'):first;named=true;return lead+sub+' '+w.charAt(0).toLowerCase()+w.slice(1)});
+ return t}
+const pupilById=id=>((T.d&&T.d.pupils)||[]).concat((D.a&&D.a.pupils)||[]).find(x=>x.id===id);
 function bankOpts(kind,avg,nur){const all=(D.bank||[]).filter(b=>b.kind===kind&&b.active).sort((a,b)=>a.sort-b.sort),o=b=>`<option value="${esc(b.text)}">${esc(b.text)}</option>`;
  if(nur){const l=all.filter(b=>!b.band);return`<option value="">Choose a ready-made remark…</option>${l.map(o).join('')}`}
  if(avg==null)return'<option value="">Enter the scores first: remarks depend on the grade</option>';
@@ -103,13 +128,13 @@ function touch(){const n=Date.now();lastAct=n;if(n-lastW>10000){lastW=n;try{loca
 const lastSeen=()=>{let v=lastAct;try{v=Math.max(v,Number(localStorage.getItem('cnp_last'))||0)}catch(e){}return v};
 async function idleCheck(){const idle=Date.now()-lastSeen(),w=document.getElementById('idlewarn');
  if(ME&&idle>=IDLE_MS){await ACT.logout('idle');S.msg='You were logged out after '+(IDLE_MS/60000)+' minutes of inactivity. Please log in again.';S.bad=false;render();if(w)w.style.display='none';return}
- if(!ME&&S.view==='report'&&S.from==='parent'&&idle>=IDLE_MS){S.reps=[];S.view='login';S.msg='The report was closed after '+(IDLE_MS/60000)+' minutes of inactivity.';render();return}
+ if(!ME&&S.view==='report'&&S.from==='parent'&&idle>=IDLE_MS){leaveParent('The report was closed after '+(IDLE_MS/60000)+' minutes of inactivity.',false);return}
  if(ME&&idle>=WARN_MS&&w){w.textContent='You will be logged out in about 2 minutes because there has been no activity. Click or press any key to stay logged in.';w.style.display='block'}}
 setInterval(idleCheck,15000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)idleCheck()});
 async function boot(){
  let {data:{session}}=await sb.auth.getSession();
  const stamp=Number(localStorage.getItem('cnp_last'))||0;if(session&&!stamp)touch();
- if(session&&stamp&&Date.now()-stamp>=IDLE_MS){await logEventWait('IDLE_LOGOUT');await sb.auth.signOut();session=null;S.msg='You were logged out after '+(IDLE_MS/60000)+' minutes of inactivity. Please log in again.'}
+ if(session&&stamp&&Date.now()-stamp>=IDLE_MS){await sb.auth.signOut();session=null;S.msg='You were logged out after '+(IDLE_MS/60000)+' minutes of inactivity. Please log in again.'}
  if(!session){S.view='login';return render()}
  const p=await q(sb.from('profiles').select('*').eq('id',session.user.id).single());
  if(p.active===false){await sb.auth.signOut();S.view='login';S.msg='Your account has not been approved yet. Please contact the school admin.';return render()}
@@ -127,7 +152,7 @@ function sigBlock(r){
 function terminalHTML(r){
  const b=r.behaviour||{},hasB=BEH.some(k=>b[k]);
  return`<div class="rc">${headBlock(r,'TERMINAL REPORT CARD')}
- <div class="meta"><div><b>Name:</b> ${esc(r.name)}</div><div><b>Admission No:</b> ${esc(r.admission_no)}</div><div><b>Class:</b> ${esc(r.class)}</div>
+ <div class="meta"><div><b>Name:</b> ${esc(r.name)}${r.gender?` <span class="gd"><b>Gender:</b> ${esc(r.gender)}</span>`:''}</div><div><b>Admission No:</b> ${esc(r.admission_no)}</div><div><b>Class:</b> ${esc(r.class)}</div>
  <div><b>Position:</b> <span class="pos">${r.position?ord(r.position)+' of '+r.class_size:'–'}</span></div><div><b>Age:</b> ${esc(r.age)}</div><div><b>Average age of class:</b> ${esc(r.class_avg_age)}</div></div>
  <table><colgroup><col style="width:38%"><col style="width:11%"><col style="width:12%"><col style="width:14%"><col style="width:15%"><col style="width:10%"></colgroup>
  <tr><th>Subject</th><th class="n">CA (40)</th><th class="n">Exam (60)</th><th class="n">Total (100)</th><th class="n">Class avg</th><th>Grade</th></tr>
@@ -142,7 +167,7 @@ function terminalHTML(r){
 }
 function progressHTML(r){
  return`<div class="rc prog">${headBlock(r,'PROGRESS REPORT')}
- <div class="meta"><div><b>Name:</b> ${esc(r.name)}</div><div><b>Age:</b> ${esc(r.age)}</div><div><b>Class:</b> ${esc(r.class)}</div><div><b>Average age of class:</b> ${esc(r.class_avg_age)}</div>
+ <div class="meta"><div><b>Name:</b> ${esc(r.name)}${r.gender?` <span class="gd"><b>Gender:</b> ${esc(r.gender)}</span>`:''}</div><div><b>Age:</b> ${esc(r.age)}</div><div><b>Class:</b> ${esc(r.class)}</div><div><b>Average age of class:</b> ${esc(r.class_avg_age)}</div>
  <div><b>Weight:</b> ${esc(r.weight||'')}</div><div><b>Height:</b> ${esc(r.height||'')}</div><div><b>Report for term ending:</b> ${fdate(r.term_end_date)}</div><div><b>Next term begins:</b> ${fdate(r.resume_date)}</div></div>
  <table><colgroup><col style="width:30%"><col></colgroup><tr><th>Subjects</th><th>Remarks</th></tr>${r.progress.map(x=>`<tr><td>${esc(x.subject)}</td><td>${esc(x.remark)}</td></tr>`).join('')}</table>
  ${r.days_open?`<p><b>Attendance:</b> ${esc(r.days_present||0)} of ${esc(r.days_open)} days</p>`:''}
@@ -160,7 +185,7 @@ const hero=()=>`<div class="hero"><img src="logo.png" alt="Comence logo"><h1>${e
 function vLogin(){return hero()+`<p style="text-align:center;font-weight:600;margin:0 0 12px">Please use the section that applies to you</p><div class="auth"><section class="panel stf"><div class="ph">🔐 Staff and Admin login</div><div class="pb"><p>For class teachers and the school admin only.</p>
 <label for="e">Email</label><input id="e" type="email" autocomplete="username"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">
 <p><button class="p" data-act="login">Log in</button></p><p class="mu">Forgot your password? Contact admin to reset it.</p></div></section><div class="or"><span>or</span></div>${parentPanel()}</div>`}
-function vReport(){return`<div class="noprint"><p><button data-act="back">Back</button> <button class="p" data-act="print">Print or save as PDF</button></p><p class="mu">To print: choose paper size A4, margins Default, and turn off “Headers and footers”. Each report fits on one page.</p>${S.exp?`<p class="mu">Please download or print this report before ${new Date(S.exp).toLocaleDateString('en-GB')}. After that it can no longer be opened.</p>`:''}</div>${S.reps.map(reportHTML).join('')}`}
+function vReport(){const par=S.from==='parent';return`<div class="noprint">${par?`<div class="card pnav"><p><b>Finished with this report?</b></p><p><button class="p g" data-act="pnext">← Check another child</button> <button data-act="pexit">Exit</button> <button class="p" data-act="print">Print or save as PDF</button></p><p class="mu">“Check another child” takes you back to enter another admission number and PIN. “Exit” closes the report. Either way the report is cleared from this screen.</p></div>`:`<p><button data-act="back">Back</button> <button class="p" data-act="print">Print or save as PDF</button></p>`}<p class="mu">To print: choose paper size A4, margins Default, and turn off “Headers and footers”. Each report fits on one page.</p>${S.exp?`<p class="mu">Please download or print this report before ${new Date(S.exp).toLocaleDateString('en-GB')}. After that it can no longer be opened.</p>`:''}</div>${S.reps.map(reportHTML).join('')}`}
 
 /* teacher */
 function locked(){return T.d&&T.d.sub&&T.d.sub.status!=='draft'}
@@ -183,9 +208,10 @@ function tPupils(){if(needSetup())return needSetup();const d=T.d,L=locked(),se=D
  const lock=open?'':`<div class="card"><h3>The school roster is locked for ${esc(se.term||'')} ${esc(se.year||'')}</h3><p class="mu">The admin unlocks it when pupils may be added and admitted. Until then you can view your class list and update dates of birth.</p></div>`;
  const pend=d.pending&&d.pending.length?`<div class="card"><h2>Waiting to join ${esc(clab(D.my))} (${d.pending.length})</h2><p class="mu">These pupils were promoted, are repeating, or were added by the admin for your class. Admit the ones who are present.</p>${can?'<p><button class="p" data-act="admitall">Admit all</button></p>':''}
  <div class="scroll"><table>${d.pending.map(p=>`<tr><td>${nameCell(p)}</td><td class="mu">${esc(p.admission_no)}</td><td class="mu">${esc(why[p._src]||'')}</td><td>${can?`<button data-act="admit" data-id="${p.id}">Admit</button>`:''}</td></tr>`).join('')}</table></div></div>`:'';
- const add=can?`<div class="card"><h3>Add new pupils</h3><label for="nm">One per line: name, then date of birth, for example <b>Aisha Bello, 14/03/2019</b></label><textarea id="nm" rows="4" placeholder="Aisha Bello, 14/03/2019&#10;Musa Danjuma, 02/11/2018"></textarea>
+ const add=can?`<div class="card"><h3>Add new pupils</h3><label for="nm">One per line: name, date of birth, then gender (M or F), for example <b>Aisha Bello, 14/03/2019, F</b></label><textarea id="nm" rows="4" placeholder="Aisha Bello, 14/03/2019, F&#10;Musa Danjuma, 02/11/2018, M"></textarea>
  <p><button class="p" data-act="addpupils">Add pupils</button> <span class="mu">An admission number is created automatically (CNP/${esc(String(se.year||'').slice(2,4))}/…).</span></p></div>`:'';
- return lock+pend+add+`<div class="card"><h2>Pupils in ${esc(clab(D.my))} (${d.pupils.length})</h2><div class="scroll"><table><tr><th>#</th><th>Name</th><th>Admission no.</th><th>Date of birth</th><th></th></tr>${d.pupils.map((p,i)=>`<tr><td>${i+1}</td><td>${nameCell(p)}</td><td class="mu">${esc(p.admission_no)}</td><td><input type="date" data-ch="dob" data-id="${p.id}" value="${esc(p.dob)}" aria-label="Date of birth of ${esc(p.full_name)}"></td><td><button data-act="rmpupil" data-id="${p.id}" ${can?'':'disabled'}>Remove</button></td></tr>`).join('')}</table></div>
+ const ng=d.pupils.filter(p=>!p.gender).length,gnote=ng?`<div class="card"><p><b>${ng} pupil${ng>1?'s have':' has'} no gender recorded yet.</b> Choose Male or Female in the Gender column below${L?' (the admin can do this now that the class is submitted)':''}. It shows on the report and helps the AI editor write he or she.</p></div>`:'';
+ return gnote+lock+pend+add+`<div class="card"><h2>Pupils in ${esc(clab(D.my))} (${d.pupils.length})</h2><div class="scroll"><table><tr><th>#</th><th>Name</th><th>Gender</th><th>Admission no.</th><th>Date of birth</th><th></th></tr>${d.pupils.map((p,i)=>`<tr><td>${i+1}</td><td>${nameCell(p)}</td><td>${genSel(p,L)}</td><td class="mu">${esc(p.admission_no)}</td><td><input type="date" data-ch="dob" data-id="${p.id}" value="${esc(p.dob)}" aria-label="Date of birth of ${esc(p.full_name)}"></td><td><button data-act="rmpupil" data-id="${p.id}" ${can?'':'disabled'}>Remove</button></td></tr>`).join('')}</table></div>
  <p class="mu">Date of birth is needed for each pupil’s age on the report. “Remove” takes a pupil out of this term’s class list only.</p>
  <p class="mu">Use <b>Correct name</b> only to fix a spelling mistake. The admission number, scores and the parent’s PIN stay the same, and the corrected name shows on all of this pupil’s reports, including earlier terms. If this is a different child, use Remove and add the right pupil.</p></div>`}
 function tSubjects(){if(needSetup())return needSetup();const d=T.d,L=locked();
@@ -203,12 +229,12 @@ function tProg(){if(needSetup())return needSetup();const d=T.d,L=locked();T.subj
  const ps=d.pupils.filter(p=>d.E[p.id+'|'+T.subj]);
  return`<div class="card"><h2>Subject remarks (progress report)</h2><div class="row"><div><label for="sj">Subject</label><select id="sj" data-ch="subj">${opts(d.subjects.map(s=>({v:s.id,t:s.name})),T.subj)}</select></div>
  <div><p class="mu">Type your own observation for each pupil. The British English check under each box helps with spelling and grammar. <b id="st"></b>${L?'<br><span class="no">Locked: results submitted.</span>':''}</p></div></div>
- ${ps.length?ps.map(p=>`<div class="pup"><b>${esc(p.full_name)}</b><textarea rows="2" data-in="prog" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" ${L?'disabled':''} aria-label="Remark for ${esc(p.full_name)}">${esc(d.PR[p.id+'|'+T.subj]||'')}</textarea><div class="chk"></div>${aiBlock(p.id,'subject',T.subj)}</div>`).join(''):'<p class="mu">No pupil has this subject ticked yet (step 3).</p>'}</div>`}
+ ${sectionOf(d.level)==='Nursery'&&ps.length?aiBatchBar('subject'):''}${ps.length?ps.map(p=>`<div class="pup"><b>${esc(p.full_name)}</b><textarea rows="2" data-in="prog" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" ${L?'disabled':''} aria-label="Remark for ${esc(p.full_name)}">${esc(d.PR[p.id+'|'+T.subj]||'')}</textarea><div class="chk"></div>${aiBlock(p.id,'subject',T.subj)}</div>`).join(''):'<p class="mu">No pupil has this subject ticked yet (step 3).</p>'}</div>`}
 function tRemarks(){if(needSetup())return needSetup();const d=T.d,L=locked(),nur=sectionOf(d.level)==='Nursery';
  const att=(r)=>`<div class="row"><div><label>Days present (optional)</label><input type="number" min="0" data-in="rem" data-p="${r.p}" data-f="days_present" value="${r.v.days_present==null?'':r.v.days_present}" ${L?'disabled':''}></div>
  <div><label>Days school opened (optional)</label><input type="number" min="0" data-in="rem" data-p="${r.p}" data-f="days_open" value="${r.v.days_open==null?'':r.v.days_open}" ${L?'disabled':''}></div></div>`;
  return`<div class="card"><h2>${nur?'General remarks':'Class teacher’s remarks'}</h2><p class="mu">${nur?'General remarks are compulsory. Appearance, weight, height and attendance are optional.':'Remarks are compulsory. Attendance and behaviour are optional.'} The proprietress’s remark, fees and signature are added by the admin.</p>
- ${L||nur?'':'<p><button data-act="suggest" data-kind="teacher">Suggest remarks for pupils without one</button> <span class="mu">based on each pupil’s average; you can edit any remark.</span></p>'}
+ ${nur?aiBatchBar('general'):''}${L||nur?'':'<p><button data-act="suggest" data-kind="teacher">Suggest remarks for pupils without one</button> <span class="mu">based on each pupil’s average; you can edit any remark.</span></p>'}
  ${d.pupils.map(p=>{const r=d.R[p.id]||{},b=r.behaviour||{};return`<div class="pup"><b>${esc(p.full_name)}</b>
  <label>${nur?'General remarks':'Class teacher’s remark'}</label>${nur?'':`<select data-ch="pick" data-kind="teacher" ${L?'disabled':''}>${bankOpts('teacher',avgOf(d,p),false)}</select>`}<textarea rows="2" data-in="rem" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" data-f="teacher_remark" ${L?'disabled':''} style="margin-top:6px">${esc(r.teacher_remark)}</textarea><div class="chk"></div>${nur?aiBlock(p.id,'general',''):''}
  ${nur?`<div class="row"><div><label>Appearance (optional)</label><input data-in="rem" data-p="${p.id}" data-f="appearance" value="${esc(r.appearance)}" ${L?'disabled':''}></div><div><label>Weight, e.g. 15 kg (optional)</label><input data-in="rem" data-p="${p.id}" data-f="weight" value="${esc(r.weight)}" ${L?'disabled':''}></div><div><label>Height, e.g. 98 cm (optional)</label><input data-in="rem" data-p="${p.id}" data-f="height" value="${esc(r.height)}" ${L?'disabled':''}></div></div>`:''}
@@ -245,7 +271,7 @@ const cstat=c=>{const s=(D.subs||[]).find(x=>x.class_id===c.id);return s&&s.stat
 const clabS=c=>clab(c)+(c.teacher_id?' · '+tname(c.teacher_id):' (no teacher)')+(cstat(c)==='submitted'?' ✓ submitted':cstat(c)?' · in progress':'');
 function overviewHTML(){const rows=D.classes.filter(c=>c.teacher_id||(D.cnt||{})[c.id]||(D.pend||{})[c.id]),se=D.sessions.find(x=>x.id===S.asid)||{};
  return`<div class="card"><h2>Class submissions</h2><p class="mu">${esc(se.term||'')} ${esc(se.year||'')}</p>${rows.length?`<div class="scroll"><table><tr><th>Class</th><th>Teacher</th><th>Pupils</th><th>Status</th><th></th></tr>${rows.map(c=>`<tr><td>${esc(clab(c))}</td><td>${esc(tname(c.teacher_id))||'<span class="mu">–</span>'}</td><td>${(D.cnt||{})[c.id]||0}${(D.pend||{})[c.id]?` <span class="mu">(+${D.pend[c.id]} waiting)</span>`:''}</td><td>${cstat(c)==='submitted'?'<b class="ok">Submitted</b>':cstat(c)?'In progress':'<span class="mu">Not started</span>'}</td><td><button data-act="openclass" data-id="${c.id}" ${c.id===S.acls?'disabled':''}>${c.id===S.acls?'Showing below':'Open'}</button></td></tr>`).join('')}</table></div>`:'<p class="mu">No teacher has been assigned and no pupils have been added yet.</p>'}<p><button data-act="refresh">Refresh data</button> <span class="mu">Press this to see what teachers have entered or submitted since you logged in.</span></p></div>`}
-function aReports(){const d=D.a,ses=D.sessions.find(x=>x.id===S.asid)||{};
+function aReports(){const d=D.a,ses=D.sessions.find(x=>x.id===S.asid)||{},nurA=!!(d&&d.level&&sectionOf(d.level)==='Nursery');
  const head=overviewHTML()+`<div class="card"><h2>Reports</h2><div class="row"><div><label for="as">Session and term</label><select id="as" data-ch="asid">${opts(D.sessions.map(x=>({v:x.id,t:x.term+' '+x.year})),S.asid)}</select></div>
  <div><label for="ac">Class</label><select id="ac" data-ch="acls">${opts(D.classes.map(x=>({v:x.id,t:clabS(x)})),S.acls)}</select></div></div></div>`;
  if(!d)return head;
@@ -256,11 +282,11 @@ function aReports(){const d=D.a,ses=D.sessions.find(x=>x.id===S.asid)||{};
  <div class="row"><div><label>Add the teacher’s signed image (photo or scan of the paper signature)</label><input type="file" accept="image/png,image/jpeg" data-ch="upsig" data-who="teacher"></div><div>${d.sig&&d.sig.image?'<button data-act="rmsig">Remove image</button>':''}</div></div>
  <p><button data-act="delclass" class="no">Delete all pupils in this class…</button> <span class="mu">Permanent. Export to Excel first.</span></p>
  <p><button data-act="suggest" data-kind="proprietress">Suggest proprietress’s remarks for pupils without one</button> <button data-act="printall" ${ready.length?'':'disabled'}>Print all ready reports (${ready.length})</button></p>
- </div><div class="card"><h3>Class results sheet</h3><p class="mu">Everything the teacher has entered for this class and term.</p>${summaryHTML(d)}</div><div class="card"><h3>Pupils: remarks, fees, reports and PINs</h3>
+ </div><div class="card"><h3>Class results sheet</h3><p class="mu">Everything the teacher has entered for this class and term.</p>${summaryHTML(d)}</div><div class="card"><h3>Pupils: remarks, fees, reports and PINs</h3>${nurA?aiBatchBar('head'):''}
  ${rows.map(({p,s})=>{const r=d.R[p.id]||{};return`<div class="pup"><b>${esc(p.full_name)}</b> <span class="mu">${esc(p.admission_no)} · class teacher’s remark: ${r.teacher_remark?'✓':'–'} · scores ${s.done}/${s.subs}</span>
  <div class="row"><div><label>Proprietress’s remark</label><select data-ch="pick" data-kind="proprietress">${bankOpts('proprietress',avgOf(d,p),sectionOf(d.level)==='Nursery')}</select><textarea rows="2" data-in="arem" data-ch="arc" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" data-f="head_remark" style="margin-top:6px">${esc(r.head_remark)}</textarea><div class="chk"></div></div>
  <div><label>Fees outstanding (₦, 0 if none)</label><input type="number" min="0" data-in="arem" data-ch="arc" data-p="${p.id}" data-f="fees_outstanding" value="${r.fees_outstanding==null?'':r.fees_outstanding}"></div>
- <div><label>Parent email (optional)</label><input type="email" data-in="pmail" data-p="${p.id}" value="${esc(p.parent_email)}"></div></div>
+ <div><label>Gender</label>${genSel(p,false)}</div><div><label>Parent email (optional)</label><input type="email" data-in="pmail" data-p="${p.id}" value="${esc(p.parent_email)}"></div></div>${nurA?aiBlock(p.id,'head',''):''}
  ${s.miss.length?`<p class="mu">Still needed: ${esc(s.miss.join(', '))}.</p>`:'<p class="ok">Ready to issue.</p>'}
  <div class="row"><div><button data-act="viewrep" data-id="${p.id}" ${s.miss.length?'disabled':''}>View / print report</button></div>
  <div><label>PIN valid for</label><select id="d${p.id}"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="45" selected>45 days</option></select></div>
@@ -351,7 +377,7 @@ async function exportAll(){await loadXLSX();flash('Preparing the Excel file…')
  const RC={};ro.forEach(r=>RC[r.pupil_id+'|'+r.session_id]=C[r.class_id]);
  const wb=XLSX.utils.book_new(),add=(n,rows,hdr)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows,{header:hdr}),n);
  add('ReadMe',[{Note:'Comence Results Portal export. Do not rename the sheets or the column headings if you plan to import this file again.'},{Note:'Import adds or updates the rows in the file. Nothing is deleted. Signatures, PINs and passwords are never exported.'},{Note:'Dates use yyyy-mm-dd. Scores allow up to 3 decimal places. The Total and Grade columns are for reading only and are ignored on import.'},{Note:'Exported on '+new Date().toLocaleString('en-GB')}]);
- add('Pupils',pupils.map(p=>({AdmissionNo:p.admission_no,FullName:p.full_name,DateOfBirth:p.dob||'',ParentEmail:p.parent_email||'',InUse:p.active?'Yes':'No'})),['AdmissionNo','FullName','DateOfBirth','ParentEmail','InUse']);
+ add('Pupils',pupils.map(p=>({AdmissionNo:p.admission_no,FullName:p.full_name,Gender:p.gender||'',DateOfBirth:p.dob||'',ParentEmail:p.parent_email||'',InUse:p.active?'Yes':'No'})),['AdmissionNo','FullName','Gender','DateOfBirth','ParentEmail','InUse']);
  add('Roster',ro.map(r=>({AdmissionNo:P[r.pupil_id].admission_no,Name:P[r.pupil_id].full_name,Year:Se[r.session_id].year,Term:Se[r.session_id].term,Level:C[r.class_id].level,Arm:C[r.class_id].arm,Status:r.status,Source:r.source})),['AdmissionNo','Name','Year','Term','Level','Arm','Status','Source']);
  add('Scores',sc.map(x=>({AdmissionNo:P[x.pupil_id].admission_no,Name:P[x.pupil_id].full_name,Class:RC[x.pupil_id+'|'+x.session_id]?clab(RC[x.pupil_id+'|'+x.session_id]):'',Year:Se[x.session_id].year,Term:Se[x.session_id].term,Subject:U[x.subject_id].name,CA:x.ca,Exam:x.exam,Total:x.total,Grade:x.total==null?'':grade(x.total)})),['AdmissionNo','Name','Class','Year','Term','Subject','CA','Exam','Total','Grade']);
  add('Enrolment',en.map(x=>({AdmissionNo:P[x.pupil_id].admission_no,Year:Se[x.session_id].year,Term:Se[x.session_id].term,Subject:U[x.subject_id].name})),['AdmissionNo','Year','Term','Subject']);
@@ -364,7 +390,7 @@ async function exportAll(){await loadXLSX();flash('Preparing the Excel file…')
  XLSX.writeFile(wb,'Comence_Data_'+new Date().toISOString().slice(0,10)+'.xlsx');logEvent('EXCEL_EXPORT',{count:pupils.length});flash('Excel file downloaded: '+pupils.length+' pupils, '+sc.length+' scores.');
 }
 async function makeTemplate(){await loadXLSX();const wb=XLSX.utils.book_new(),add=(n,h,r)=>XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([h,r]),n);
- add('Pupils',['AdmissionNo','FullName','DateOfBirth','ParentEmail','InUse'],['CNP/25/0001','Aisha Bello','2018-03-14','parent@example.com','Yes']);
+ add('Pupils',['AdmissionNo','FullName','Gender','DateOfBirth','ParentEmail','InUse'],['CNP/25/0001','Aisha Bello','Female','2018-03-14','parent@example.com','Yes']);
  add('Roster',['AdmissionNo','Year','Term','Level','Arm','Status'],['CNP/25/0001','2025/2026','3rd Term','Primary 3','Orange','admitted']);
  add('Scores',['AdmissionNo','Year','Term','Subject','CA','Exam'],['CNP/25/0001','2025/2026','3rd Term','Mathematics',35.125,52.5]);
  add('Enrolment',['AdmissionNo','Year','Term','Subject'],['CNP/25/0001','2025/2026','3rd Term','Mathematics']);
@@ -379,12 +405,13 @@ async function parseImport(file){if(!/\.xlsx$/i.test(file.name||'')||file.size>1
  const cMap={},cById={};cls.forEach(c=>{cMap[clab(c).toLowerCase()]=c;cById[c.id]=c});
  const P={},adm={},seK={},RC={};pups.forEach(p=>{P[p.admission_no]={};adm[p.id]=p.admission_no});ses.forEach(s=>seK[s.id]=s.year+'|'+s.term);ros.forEach(r=>{if(adm[r.pupil_id]&&seK[r.session_id])RC[adm[r.pupil_id]+'|'+seK[r.session_id]]=cById[r.class_id]});
  const SU={};subs.forEach(u=>SU[u.section+'|'+u.name.toLowerCase()]=1);
- const E=[],keys={},o={sessions:[],subjects:[],pupils:[],roster:[],enrol:[],scores:[],prog:[],remarks:[],bank:[]},err=(s,i,m)=>{E.push(s+', row '+(i+2)+': '+m);return null};
+ const E=[],keys={},o={sessions:[],subjects:[],pupils:[],roster:[],enrol:[],scores:[],prog:[],remarks:[],bank:[],gen:{}},err=(s,i,m)=>{E.push(s+', row '+(i+2)+': '+m);return null};
  const sKey=(s,r,i)=>{const y=S_(r.Year),t=S_(r.Term);if(!/^\d{4}\/\d{4}$/.test(y))return err(s,i,'Year must look like 2026/2027');if(!TERMS.includes(t))return err(s,i,'Term must be 1st Term, 2nd Term or 3rd Term');keys[y+'|'+t]={year:y,term:t};return y+'|'+t};
  sh('Subjects').forEach((r,i)=>{const sec=S_(r.Section),nm=S_(r.Subject);if(!['Nursery','Primary'].includes(sec)||!nm)return err('Subjects',i,'needs Section (Nursery or Primary) and Subject');o.subjects.push({section:sec,name:nm,sort:N_(r.Order)||0,active:S_(r.InUse).toLowerCase()!=='no'});SU[sec+'|'+nm.toLowerCase()]=1});
  sh('Sessions').forEach((r,i)=>{const k=sKey('Sessions',r,i);if(k)o.sessions.push({year:S_(r.Year),term:S_(r.Term),end_date:xdate(r.TermEnds),resume_date:xdate(r.NextTermBegins)})});
  sh('Pupils').forEach((r,i)=>{const a=S_(r.AdmissionNo),nm=S_(r.FullName);if(!a||!nm)return err('Pupils',i,'needs AdmissionNo and FullName');
   const dob=xdate(r.DateOfBirth);if(S_(r.DateOfBirth)!==''&&!dob)return err('Pupils',i,'date of birth not understood (use yyyy-mm-dd)');
+  const gw=S_(r.Gender).toLowerCase(),g=GEN[gw];if(gw&&!g)return err('Pupils',i,'Gender must be Male or Female (or M / F)');if(g)(o.gen[g]=o.gen[g]||[]).push(a);
   o.pupils.push({admission_no:a,full_name:nm,dob,parent_email:S_(r.ParentEmail)||null,active:S_(r.InUse).toLowerCase()!=='no'});P[a]=P[a]||{}});
  sh('Roster').forEach((r,i)=>{const a=S_(r.AdmissionNo),c=cMap[clab({level:S_(r.Level),arm:S_(r.Arm)}).toLowerCase()],k=sKey('Roster',r,i),st=S_(r.Status).toLowerCase()||'admitted';
   if(!P[a])return err('Roster',i,'pupil '+a+' not found (add it on the Pupils sheet first)');if(!c)return err('Roster',i,'class not found: '+S_(r.Level)+' '+S_(r.Arm));if(!k)return;
@@ -413,6 +440,7 @@ async function runImport(){const o=S.im.out;S.im=null;flash('Importing… please
  if(withDates.length)await q(sb.from('sessions').upsert(withDates,{onConflict:'year,term'}));
  if(o.subjects.length)await up('subjects',dd(o.subjects,r=>r.section+'|'+r.name),{onConflict:'section,name'});
  if(o.pupils.length)await up('pupils',dd(o.pupils,r=>r.admission_no),{onConflict:'admission_no'});
+ for(const [g,list] of Object.entries(o.gen||{}))for(let i=0;i<list.length;i+=100)await q(sb.from('pupils').update({gender:g}).in('admission_no',list.slice(i,i+100)));   // blank Gender cells leave the recorded gender alone
  const [sess,subj,pup]=await Promise.all([q(sb.from('sessions').select('*')),q(sb.from('subjects').select('*')),fetchAll(()=>sb.from('pupils').select('id,admission_no').order('admission_no'))]);
  const SE={},SJ={},PU={};sess.forEach(s=>SE[s.year+'|'+s.term]=s.id);subj.forEach(u=>SJ[u.section+'|'+u.name.toLowerCase()]=u.id);pup.forEach(p=>PU[p.admission_no]=p.id);
  const R=x=>({pupil_id:PU[x.a],session_id:SE[x.k]}),RS=x=>({...R(x),subject_id:SJ[x.sec+'|'+x.nm.toLowerCase()]});
@@ -478,10 +506,18 @@ function aRoster(){const R=S.rs||{},ch=chron(),to=D.sessions.find(x=>x.id===R.to
   <p><button class="p" data-act="rsApply">Place these pupils in ${esc(lab(to))}</button></p></div>`}
  const add=`<div class="card"><h3>Add new pupils (admin-confirmed admissions)</h3><p class="mu">For pupils whose obligations to join the school have been confirmed. They wait in the chosen class for the class teacher to admit them. Admission numbers follow the year of the term (CNP/${esc(String(to.year||'').slice(2,4))}/…).</p>
  <div class="row"><div><label for="rac">Class</label><select id="rac">${opts(D.classes.map(c=>({v:c.id,t:clab(c)})),'')}</select></div></div>
- <label for="rnm">One per line: name, then date of birth (optional)</label><textarea id="rnm" rows="4" placeholder="Aisha Bello, 14/03/2019"></textarea><p><button class="p" data-act="rsadd">Add to the roster</button></p></div>`;
+ <label for="rnm">One per line: name, date of birth (optional), then gender (M or F, required), for example <b>Aisha Bello, 14/03/2019, F</b></label><textarea id="rnm" rows="4" placeholder="Aisha Bello, 14/03/2019, F&#10;Musa Danjuma, M"></textarea><p><button class="p" data-act="rsadd">Add to the roster</button></p></div>`;
  const cls=D.classes.filter(c=>toBy[c.id]);
  const over=`<div class="card"><h3>Roster for ${esc(lab(to))}</h3>${cls.length?`<div class="scroll"><table><tr><th>Class</th><th>Admitted</th><th>Waiting for teacher</th><th>Removed</th><th></th></tr>${cls.map(c=>{const a=toBy[c.id],n=s=>a.filter(x=>x.status===s).length;return`<tr><td>${esc(clab(c))}</td><td>${n('admitted')}</td><td>${n('pending')}</td><td>${n('removed')}</td><td>${n('pending')?`<button data-act="rsadmitc" data-id="${c.id}">Admit all waiting</button>`:''}</td></tr>`}).join('')}</table></div>`:'<p class="mu">Nobody is on the roster for this term yet.</p>'}</div>`;
- return head+prep+add+over}
+ const RA=R.ra||{},ses=x=>{const z=D.sessions.find(y=>y.id===x);return z?z.term+' '+z.year:''},cl=x=>{const c=D.classes.find(y=>y.id===x);return c?clab(c):''};
+ const readmit=`<div class="card"><h3>Re-admit by admission number</h3><p class="mu">For a pupil who left and has come back, or who was removed from a class list by mistake. The pupil keeps the <b>same admission number</b> and record, with all earlier reports. They are placed in the class you choose for ${esc(lab(to))}.</p>
+ <label for="radm">Admission numbers, one per line (or separated by commas)</label><textarea id="radm" rows="3" placeholder="CNP/24/0012&#10;CNP/25/0107">${esc(RA.text||'')}</textarea>
+ <p><button data-act="ralook">Look up</button></p>
+ ${RA.rows?`<div class="scroll"><table><tr><th>Admission no.</th><th>Name</th><th>Gender</th><th>Last on the roster</th><th>${esc(lab(to))}</th></tr>${RA.rows.map(x=>`<tr><td>${esc(x.adm)}</td>${x.p?`<td>${esc(x.p.full_name)}${x.p.active?'':' <span class="mu">(marked as left)</span>'}</td><td>${esc(x.p.gender||'–')}</td><td class="mu">${x.last?esc(ses(x.last.session_id)+', '+cl(x.last.class_id)+(x.last.status==='removed'?' (removed)':'')):(x.now?'–':'never placed')}</td><td>${x.now&&x.now.status!=='removed'?`<span class="no">already in ${esc(cl(x.now.class_id))} (${x.now.status==='pending'?'waiting':'admitted'})</span>`:'<span class="ok">can be re-admitted</span>'}</td>`:'<td colspan="4" class="no">No pupil has this admission number.</td>'}</tr>`).join('')}</table></div>
+ <div class="row"><div><label for="rrc">Re-admit into class</label><select id="rrc">${opts([{v:'',t:'Choose a class…'}].concat(D.classes.map(c=>({v:c.id,t:clab(c)}))),RA.cls||'')}</select></div>
+ <div><label><input type="checkbox" id="radmit" ${RA.admit?'checked':''}> Admit straight away</label><p class="mu" style="margin:2px 0 0">Leave unticked to let the class teacher admit them.</p></div>
+ <div><button class="p" data-act="readmit" ${RA.rows.some(x=>x.p&&!(x.now&&x.now.status!=='removed'))?'':'disabled'}>Re-admit</button></div></div>`:''}</div>`;
+ return head+prep+add+readmit+over}
 function aSig(){return`<div class="card"><h2>Proprietress’s signature</h2><p class="mu">Upload a clear photo or scan of the signature on plain white paper (PNG or JPG). It appears on every report card.</p>
  ${D.psig?`<p><img src="${esc(safeImg(D.psig))}" alt="Signature" style="max-height:80px;background:#fff;border:1px solid var(--bd);padding:4px"></p>`:'<p class="no">No signature uploaded yet.</p>'}
  <label for="ps">Choose image</label><input id="ps" type="file" accept="image/png,image/jpeg" data-ch="upsig" data-who="prop">${D.psig?'<p><button data-act="rmpsig">Remove signature</button></p>':''}</div>
@@ -489,7 +525,7 @@ function aSig(){return`<div class="card"><h2>Proprietress’s signature</h2><p c
 function aBank(){const bands=['','A','B+','B','C','D','E'].map(x=>({v:x,t:x||'Any grade'}));
  return `<div class="card"><h2>AI remark editor (Nursery section)</h2><p class="mu">Helps Nursery teachers correct spelling, grammar and tenses in their observations. Teachers always review the suggestion before it is used. It is switched on in Vercel (AI_EDITOR_ENABLED=1) with the Google key and model name.</p><p><button data-act="aitest">Test the AI connection</button></p><div id="aitestout" class="mu" role="status"></div></div>`+['teacher','proprietress'].map(k=>`<div class="card"><h2>${k==='teacher'?'Class teacher’s':'Proprietress’s'} ready-made remarks</h2><div class="scroll"><table><tr><th>Remark</th><th>Best for</th><th>In use</th></tr>
  ${D.bank.filter(b=>b.kind===k).sort((a,b)=>a.sort-b.sort).map(b=>`<tr><td style="min-width:260px"><input data-ch="bktext" data-id="${b.id}" value="${esc(b.text)}"></td><td><select data-ch="bkband" data-id="${b.id}">${opts(bands,b.band||'')}</select></td><td><input type="checkbox" data-ch="bkact" data-id="${b.id}" ${b.active?'checked':''}></td></tr>`).join('')}</table></div>
- <div class="row"><div><label>Add a remark</label><input id="nb${k}"></div><div><label>Best for</label><select id="nbb${k}">${opts(bands,'')}</select></div><div><button class="p" data-act="addbank" data-k="${k}">Add remark</button></div></div></div>`).join('')+'<p class="mu">For Primary classes, teachers and the proprietress are offered only the remarks that match the pupil’s <b>Grand total grade</b> (the grade in the last row of the report card’s Grade column). Remarks marked “Any grade” are offered for Nursery progress reports. Make sure each grade has a few remarks. Edits save when you leave the box. Remarks are switched off, not deleted, so old reports are never changed. Pupils’ saved remarks stay as they were written.</p>'}
+ <div class="row"><div><label>Add a remark</label><input id="nb${k}"></div><div><label>Best for</label><select id="nbb${k}">${opts(bands,'')}</select></div><div><button class="p" data-act="addbank" data-k="${k}">Add remark</button></div></div></div>`).join('')+'<p class="mu">For Primary classes, teachers and the proprietress are offered only the remarks that match the pupil’s <b>Grand total grade</b> (the grade in the last row of the report card’s Grade column). Remarks marked “Any grade” are offered for Nursery progress reports. <b>Names and he/she are filled in automatically</b> when a remark is chosen for a pupil: write <b>{name}</b>, <b>{he}</b>, <b>{his}</b>, <b>{him}</b> or <b>{himself}</b> (capitalised at the start of a sentence: {He}, {His}), or simply “he/she” or “his/her”; a remark that starts with a verb, such as “Is making steady progress”, becomes “Aisha is making steady progress”. Pupils without a recorded gender get their first name instead of he or she. Make sure each grade has a few remarks. Edits save when you leave the box. Remarks are switched off, not deleted, so old reports are never changed. Pupils’ saved remarks stay as they were written.</p>'}
 function fitReports(){const PH=(297-36)*96/25.4*0.985;
  document.querySelectorAll('.pw').forEach(pw=>{const paper=pw.firstElementChild,rc=paper.querySelector('.rc');if(!rc)return;
   paper.style.transform='none';rc.style.setProperty('--fit','1');const hh=rc.offsetHeight||1;rc.style.setProperty('--fit',String(Math.min(1,PH/hh)));
@@ -514,60 +550,120 @@ function askPassword(msg){return new Promise(res=>{const d=document.createElemen
 /* ---------- AI remark editor (Nursery section only). Server does the AI work; the teacher decides. ---------- */
 const AI={st:undefined};
 const aiKey=(p,f,s)=>p+'|'+f+'|'+(s||'');
-async function aiCall(body){const {data:{session}}=await sb.auth.getSession(),ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),30000);
+// 'head' = the proprietress's remark, written by the AI for the admin accounts (Reports tab). It is not tied to the teacher's lock.
+const aiLocked=f=>f==='head'?false:locked(),aiSid=f=>f==='head'?S.asid:T.sid;
+async function aiCall(body){const {data:{session}}=await sb.auth.getSession(),ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),60000);
  try{const r=await fetch('/api/remark-ai',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+(session&&session.access_token)},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>null);return j||{ok:false,error:'The AI editor did not answer properly. Please continue writing manually.'}}finally{clearTimeout(tm)}}
-async function aiStatus(){if(AI.st!==undefined)return;AI.st=null;try{const r=await aiCall({action:'status'});AI.st=r&&r.ok?r:false}catch(e){AI.st=false}document.querySelectorAll('.ai').forEach(aiPaint)}
-function aiField(p,f){return[...document.querySelectorAll('textarea')].find(t=>t.dataset.p===p&&(f==='subject'?t.dataset.in==='prog':t.dataset.f==='teacher_remark'))}
-function aiDiff(a,b){const tok=s=>s.match(/\s+|[\p{L}\p{N}'’\-]+|[^\s]/gu)||[],isW=t=>!/^\s+$/.test(t),A=tok(a),B=tok(b),wa=[],wb=[];
- A.forEach((t,i)=>{if(isW(t))wa.push(i)});B.forEach((t,i)=>{if(isW(t))wb.push(i)});
- const n=wa.length,m=wb.length,dp=Array.from({length:n+1},()=>new Int16Array(m+1));
- for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)dp[i][j]=A[wa[i]]===B[wb[j]]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
- const ka=new Set(),kb=new Set();let i=0,j=0;while(i<n&&j<m){if(A[wa[i]]===B[wb[j]]){ka.add(wa[i]);kb.add(wb[j]);i++;j++}else if(dp[i+1][j]>=dp[i][j+1])i++;else j++}
- const mark=(T,keep,cls)=>{let out='',open=false,runs=0,chgN=0;T.forEach((t,idx)=>{const w=isW(t),chg=w&&!keep.has(idx);if(chg){chgN++;if(!open){out+='<mark class="'+cls+'">';open=true;runs++}}else if(open&&w){out+='</mark>';open=false}out+=esc(t)});if(open)out+='</mark>';return{html:out,runs,chgN}};
- const x=mark(A,ka,'del'),y=mark(B,kb,'add'),same=a.trim()===b.trim(),k=Math.max(x.runs,y.runs);
- const summary=same?'The AI made no changes: this remark already reads correctly.':(m&&y.chgN/m>0.5)?'The AI reorganised the wording. Compare the two versions carefully.':k+' change'+(k===1?'':'s')+' highlighted: words crossed out on the left were changed or removed; highlighted words on the right are new or corrected.';
- return{a:x.html,b:y.html,summary}}
+async function aiStatus(){if(AI.st!==undefined)return;AI.st=null;try{const r=await aiCall({action:'status'});AI.st=r&&r.ok?r:false;if(!AI.st)AI.why=(r&&r.error)||'the server did not answer'}catch(e){AI.st=false;AI.why='the server could not be reached'}document.querySelectorAll('.ai').forEach(aiPaint);aiBatchPaint()}
+function aiField(p,f){return[...document.querySelectorAll('textarea')].find(t=>t.dataset.p===p&&(f==='subject'?t.dataset.in==='prog':t.dataset.f===(f==='head'?'head_remark':'teacher_remark')))}
 function aiInner(p,f,s){
  if(AI.st===undefined){aiStatus();return''}
- if(!AI.st||!AI.st.enabled)return'';
+ if(AI.st===null)return'';
+ // say why the buttons are missing instead of showing nothing, so a teacher can report it
+ if(!AI.st)return`<p class="mu">The AI editor is unavailable right now (${esc(AI.why||'unknown reason')}). Please write your remark as usual.</p>`;
+ if(!AI.st.enabled)return'';
  if(!AI.st.configured)return'<p class="mu">AI editing is not set up yet. You can keep writing your remarks as usual.</p>';
- const key=aiKey(p,f,s),st=T.ai&&T.ai[key],busy=st&&st.status==='loading',dis=(locked()||busy)?'disabled':'',at=`data-p="${esc(p)}" data-f="${esc(f)}" data-s="${esc(s||'')}"`;
- const btns=`<div class="bar-btns"><button data-act="aigo" data-m="polish" ${at} ${dis}>Polish remark</button><button data-act="aigo" data-m="rewrite" ${at} ${dis}>Rewrite remark</button></div><p class="mu">The AI only tidies what you wrote. You decide what is used. Do not type phone numbers or other people’s names.</p>${locked()?'<p class="no">This class has been submitted, so remarks are locked and the AI editor is switched off. Ask the admin to unlock the class if a change is needed.</p>':''}`;
+ const key=aiKey(p,f,s),st=T.ai&&T.ai[key],busy=st&&st.status==='loading',dis=(aiLocked(f)||busy)?'disabled':'',at=`data-p="${esc(p)}" data-f="${esc(f)}" data-s="${esc(s||'')}"`;
+ const btns=`<div class="bar-btns"><button data-act="aigo" data-m="polish" ${at} ${dis}>Polish remark</button><button data-act="aigo" data-m="rewrite" ${at} ${dis}>Rewrite remark</button></div><p class="mu">The AI only tidies what you wrote. You decide what is used. Do not type phone numbers or other people’s names.</p>`;
+ if(f==='head')return aiHeadInner(st,btns0(at,dis),at);
  if(!st)return btns;
  if(st.status==='loading')return btns+'<p class="mu" role="status">Working on it… this can take up to 20 seconds. Your own text is unchanged.</p>';
  if(st.status==='error')return btns+`<p class="no" role="alert">${esc(st.msg)}</p>`;
  if(st.status==='done')return btns+`<p class="ok" role="status">${esc(st.msg)}</p>`;
- const mode=st.mode==='rewrite'?'Rewritten':'Polished',df=aiDiff(st.orig,st.sug);
- return btns+`<div class="cols"><div><h4>Your original</h4><div class="box">${df.a}</div></div>
- <div><h4>${mode} by the AI${st.editing?' (you are editing it)':''}</h4>${st.editing?`<textarea rows="4" data-in="aiedit" data-chk spellcheck="true" lang="en-GB" ${at} aria-label="Edit the suggestion">${esc(st.edit)}</textarea><div class="chk"></div>`:`<div class="box sug">${df.b}</div>`}</div></div>
- <p class="mu">${esc(df.summary)}</p>
+ const mode=st.mode==='rewrite'?'Rewritten':'Polished';
+ return btns+`<div class="cols"><div><h4>Your original</h4><div class="box">${esc(st.orig)}</div></div>
+ <div><h4>${mode} by the AI${st.editing?' (you are editing it)':''}</h4>${st.editing?`<textarea rows="4" data-in="aiedit" data-chk spellcheck="true" lang="en-GB" ${at} aria-label="Edit the suggestion">${esc(st.edit)}</textarea><div class="chk"></div>`:`<div class="box sug">${esc(st.sug)}</div>`}</div></div>
  ${st.notes?`<p class="note">${esc(st.notes)}</p>`:''}
- <div class="bar-btns">${st.editing?`<button class="p" data-act="aiuse" ${at}>Use this version</button><button data-act="aicancel" ${at}>Cancel editing</button>`:`<button class="p" data-act="aiaccept" ${at}>Accept</button><button data-act="aiedit" ${at}>Edit</button><button data-act="aireject" ${at}>Reject</button>`}</div>`}
+ <div class="bar-btns">${st.editing?`<button class="p" data-act="aiuse" ${at}>Use this version</button><button data-act="aicancel" ${at}>Cancel editing</button>`:`<button class="p" data-act="aiaccept" ${at}>Accept</button><button data-act="aiedit" ${at}>Continue editing</button><button data-act="aigo" data-m="${st.mode==='rewrite'?'rewrite':'polish'}" ${at}>${st.mode==='rewrite'?'Rewrite again':'Polish again'}</button><button data-act="aireject" ${at}>Reject</button>`}</div>`}
+const btns0=(at,dis)=>`<div class="bar-btns"><button class="p" data-act="aigo" data-m="generate" ${at} ${dis}>✨ Write with AI</button></div><p class="mu">The AI reads this pupil’s subject remarks and general remark from the class teacher, and drafts the proprietress’s remark. Nothing changes until you accept it.</p>`;
+function aiHeadInner(st,btns,at){
+ if(!st)return btns;
+ if(st.status==='loading')return btns+'<p class="mu" role="status">Reading the teacher’s remarks and writing… this can take up to 20 seconds.</p>';
+ if(st.status==='error')return btns+`<p class="no" role="alert">${esc(st.msg)}</p>`;
+ if(st.status==='done')return btns+`<p class="ok" role="status">${esc(st.msg)}</p>`;
+ return`<div class="cols"><div><h4>Current remark</h4><div class="box">${st.orig.trim()?esc(st.orig):'<span class="mu">(empty)</span>'}</div></div>
+ <div><h4>Written by the AI${st.editing?' (you are editing it)':''}</h4>${st.editing?`<textarea rows="4" data-in="aiedit" data-chk spellcheck="true" lang="en-GB" ${at} aria-label="Edit the AI remark">${esc(st.edit)}</textarea><div class="chk"></div>`:`<div class="box sug">${esc(st.sug)}</div>`}</div></div>
+ ${st.notes?`<p class="note">${esc(st.notes)}</p>`:''}
+ <div class="bar-btns">${st.editing?`<button class="p" data-act="aiuse" ${at}>Use this version</button><button data-act="aicancel" ${at}>Cancel editing</button>`:`<button class="p" data-act="aiaccept" ${at}>Accept</button><button data-act="aiedit" ${at}>Edit</button><button data-act="aigo" data-m="generate" ${at}>Write again</button><button data-act="aireject" ${at}>Reject</button>`}</div>`}
 const aiBlock=(p,f,s)=>`<div class="ai" data-p="${esc(p)}" data-f="${esc(f)}" data-s="${esc(s||'')}">${aiInner(p,f,s)}</div>`;
 function aiPaint(el){el.innerHTML=aiInner(el.dataset.p,el.dataset.f,el.dataset.s);el.querySelectorAll('[data-chk]').forEach(showChk)}
 function aiPaintKey(key){document.querySelectorAll('.ai').forEach(el=>{if(aiKey(el.dataset.p,el.dataset.f,el.dataset.s)===key)aiPaint(el)})}
 function aiDecide(key,status,text){const st=T.ai[key];if(!st||!st.id)return;const upd=status==='rejected'?{status}:{status,final_text:text};
  Promise.resolve(sb.from('remark_suggestions').update(upd).eq('id',st.id)).catch(()=>{})}
-function aiApply(b,useEdit){const {p,f,s}=b.dataset,key=aiKey(p,f,s),st=T.ai[key],ta=aiField(p,f);if(!st||st.status!=='ready'||!ta||locked())return;
- const text=(useEdit?st.edit:st.sug).trim();if(!text)return;
- if(ta.value.trim()!==(st.orig||'').trim()&&!confirm('You changed the remark after asking for the suggestion. Replace what you have now with this version?'))return;
+function aiApply(b,useEdit){const {p,f,s}=b.dataset;aiApplyKey(aiKey(p,f,s),p,f,useEdit,true)}
+// Put the AI version into the remark box. ask=false is used by "Accept all": a remark changed since the request is then skipped.
+function aiApplyKey(key,p,f,useEdit,ask){const st=T.ai&&T.ai[key],ta=aiField(p,f);if(!st||st.status!=='ready'||!ta||aiLocked(f))return false;
+ const text=(useEdit?st.edit:st.sug).trim();if(!text)return false;
+ if(ta.value.trim()!==(st.orig||'').trim()){if(!ask||!confirm(f==='head'?'The proprietress’s remark was changed after the AI wrote this. Replace what is there now with this version?':'You changed the remark after asking for the suggestion. Replace what you have now with this version?'))return false}
  ta.value=text;ta.dispatchEvent(new Event('input',{bubbles:true}));   // the normal save path stores it
  aiDecide(key,text===st.sug?'accepted':'edited',text);
- T.ai[key]={status:'done',msg:'Done. The remark has been updated. The AI version and your original are kept in the history.'};aiPaintKey(key)}
-/* ---------- Activity log (admin-level accounts only) ---------- */
+ T.ai[key]={status:'done',msg:'Done. The remark has been updated. The AI version and your original are kept in the history.'};aiPaintKey(key);return true}
+// Ask the AI for one remark. Returns the server's answer (with its code when it failed).
+async function aiRun(p,f,s,m){const key=aiKey(p,f,s);T.ai=T.ai||{};const ta=aiField(p,f);if(!ta)return{ok:false,code:'GONE'};const text=ta.value.trim();
+ if(f!=='head'&&text.length<3){T.ai[key]={status:'error',msg:'Type your observation first (at least a few words), then use the AI editor.'};aiPaintKey(key);return{ok:false,code:'TOO_SHORT'}}
+ T.ai[key]={status:'loading',mode:m,orig:ta.value};aiPaintKey(key);let r;
+ try{r=await aiCall(f==='head'?{action:'suggest',pupil_id:p,session_id:S.asid,field:'head',mode:'generate'}:{action:'suggest',pupil_id:p,session_id:T.sid,field:f,subject_id:f==='subject'?s:undefined,mode:m,text:ta.value});
+  T.ai[key]=r.ok?{status:'ready',mode:m,orig:ta.value,sug:r.edited_remark,edit:r.edited_remark,id:r.id,notes:r.notes||'',editing:false}:{status:'error',msg:r.error||'The AI editor could not help this time. Please continue writing manually.'}}
+ catch(e){r={ok:false,code:'UNREACHABLE'};T.ai[key]={status:'error',msg:'The AI editor could not be reached. Please continue writing manually.'}}
+ aiPaintKey(key);return r}
+/* ---------- whole class: polish every remark on this page, then review and accept ---------- */
+// The remark boxes on the page the teacher is looking at (subject remarks for the chosen subject, or the general remarks).
+function aiBoxes(f){return[...document.querySelectorAll(f==='subject'?'textarea[data-in="prog"]':f==='head'?'textarea[data-f="head_remark"]':'textarea[data-f="teacher_remark"]')]}
+// An empty holder is always placed; it fills in once the page knows the AI editor is switched on.
+function aiBatchBar(f){return`<div data-aib="${f}">${aiBatchInner(f,T.aib&&T.aib.f===f?T.aib:null)}</div>`}
+function aiBatchInner(f,B){if(!AI.st||!AI.st.enabled||!AI.st.configured||aiLocked(f))return'';return'<div class="card ai-batch">'+aiBatchBody(f,B)+'</div>'}
+function aiBatchBody(f,B){const s=f==='subject'?T.subj:'',ready=Object.entries(T.ai||{}).filter(([k,v])=>v.status==='ready'&&k.endsWith('|'+f+'|'+(s||''))).length;
+ if(f==='head'){const empty=aiBoxes('head').filter(t=>!t.value.trim()).length;
+  if(B&&B.running)return`<p role="status"><b>AI is writing proprietress’s remarks: ${B.done} of ${B.total}</b> (${B.ok} ready${B.failed?', '+B.failed+' could not be done':''}). You can read and accept them below while it works.</p><p class="mu">Keep this page open. ${esc(B.note||'')}</p><div class="bar-btns"><button data-act="aistop">Stop</button></div>`;
+  return`<p><b>Proprietress’s remarks with AI.</b> The AI drafts each pupil’s remark from the class teacher’s subject and general remarks. Check each draft, then accept it, edit it, write it again or reject it.</p>
+ ${B&&B.msg?`<p class="${B.bad?'no':'ok'}" role="status">${esc(B.msg)}</p>`:''}
+ <div class="bar-btns"><button data-act="aibatch" data-f="head" data-m="generate" ${empty?'':'disabled'}>Write for ${empty} pupil${empty===1?'':'s'} without a remark</button>${ready?`<button class="p" data-act="aiacceptall" data-f="head">Accept all ${ready} draft${ready>1?'s':''}</button>`:''}</div>
+ <p class="mu">Pupils who already have a proprietress’s remark are skipped. To replace one, use “Write with AI” under that pupil.</p>`}
+ if(B&&B.running)return`<p role="status"><b>AI is polishing remarks: ${B.done} of ${B.total}</b> (${B.ok} ready${B.failed?', '+B.failed+' could not be done':''}). You can read and accept suggestions below while it works.</p><p class="mu">Keep this page open. ${esc(B.note||'')}</p><div class="bar-btns"><button data-act="aistop">Stop</button></div>`;
+ return`<p><b>Whole class.</b> Let the AI polish every remark on this page, one after another, then check each suggestion and accept it, or accept them all at once.</p>
+ ${B&&B.msg?`<p class="${B.bad?'no':'ok'}" role="status">${esc(B.msg)}</p>`:''}
+ <div class="bar-btns"><button data-act="aibatch" data-f="${f}" data-m="polish">Polish all remarks</button><button data-act="aibatch" data-f="${f}" data-m="rewrite">Rewrite all remarks</button>${ready?`<button class="p" data-act="aiacceptall" data-f="${f}">Accept all ${ready} suggestion${ready>1?'s':''}</button>`:''}</div>
+ <p class="mu">Remarks with a suggestion waiting, or already accepted, are skipped. Nothing changes in a remark until you accept.</p>`}
+function aiBatchPaint(){document.querySelectorAll('[data-aib]').forEach(el=>{const f=el.dataset.aib;el.innerHTML=aiBatchInner(f,T.aib&&T.aib.f===f?T.aib:null)})}
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function aiBatch(f,m){if(T.aib&&T.aib.running)return;const s=f==='subject'?T.subj:'',sid=aiSid(f),cls=S.acls;
+ const todo=aiBoxes(f).filter(t=>f==='head'?!t.value.trim():t.value.trim().length>=3).map(t=>t.dataset.p).filter(p=>{const st=(T.ai||{})[aiKey(p,f,s)];return!st||!['ready','loading','done'].includes(st.status)});
+ if(!todo.length){T.aib={f,msg:f==='head'?'Every pupil on this page already has a proprietress’s remark, or a draft waiting.':'There is nothing to polish: every remark on this page is empty, has a suggestion waiting, or was already accepted.'};return aiBatchPaint()}
+ const B=T.aib={f,running:true,total:todo.length,done:0,ok:0,failed:0,stop:false,note:''};aiBatchPaint();
+ const STOP={LIMIT_USER:1,LIMIT_DAY:1,DISABLED:1,NOT_CONFIGURED:1,UNAUTHORISED:1,LOCKED:1};let why='';
+ for(const p of todo){if(B.stop){why='Stopped.';break}
+  if(aiSid(f)!==sid||(f==='subject'&&T.subj!==s)||(f==='head'&&S.acls!==cls)||!aiField(p,f)){why='Stopped because you moved to another page.';break}
+  touch();let r,tries=0;
+  while(true){r=await aiRun(p,f,s,m);
+   if(r.ok||!['QUOTA','TOO_FAST'].includes(r.code)||tries>=3||B.stop)break;
+   tries++;B.note='The AI service asked us to slow down. Waiting '+(20*tries)+' seconds, then carrying on…';aiBatchPaint();await pause(20000*tries);B.note=''}
+  B.done++;if(r.ok)B.ok++;else B.failed++;aiBatchPaint();
+  if(!r.ok&&STOP[r.code]){why=r.error||'The AI editor stopped.';break}
+  await pause(1200)}
+ B.running=false;B.bad=!!why&&why!=='Stopped.';
+ B.msg=(why?why+' ':'')+B.ok+' suggestion'+(B.ok===1?' is':'s are')+' ready to check'+(B.failed?'; '+B.failed+' remark'+(B.failed===1?'':'s')+' could not be done (the reason is under each one)':'')+'.';aiBatchPaint()}
+function aiAcceptAll(f){const s=f==='subject'?T.subj:'',keys=Object.keys(T.ai||{}).filter(k=>T.ai[k].status==='ready'&&k.endsWith('|'+f+'|'+(s||'')));
+ if(!keys.length||aiLocked(f))return;
+ if(!confirm('Use the AI version for '+keys.length+' remark'+(keys.length>1?'s':'')+'? Please make sure you have read them. You can still change any remark afterwards.'))return;
+ let n=0,skip=0;for(const k of keys){const p=k.split('|')[0];if(aiApplyKey(k,p,f,!!T.ai[k].editing,false))n++;else skip++}
+ T.aib={f,msg:n+' remark'+(n===1?'':'s')+' updated.'+(skip?' '+skip+' skipped because the remark was changed after the AI read it: accept those one by one.':''),bad:false};aiBatchPaint()}
 function logEvent(action,detail){try{Promise.resolve(sb.rpc('log_client_event',{p_action:action,p_detail:detail||null})).catch(()=>{})}catch(e){}}
 async function logEventWait(action,detail){try{await Promise.race([Promise.resolve(sb.rpc('log_client_event',{p_action:action,p_detail:detail||null})),new Promise(r=>setTimeout(r,1500))])}catch(e){}}
-const ALOG_LABEL={LOGIN:'Logged in',LOGOUT:'Logged out',IDLE_LOGOUT:'Logged out automatically (inactive)',ACCOUNT_CREATED:'Created an account',ACCOUNT_PASSWORD_RESET:'Reset a password',ACCOUNT_DELETED:'Deleted an account',ACCOUNT_RIGHTS_CHANGED:'Account rights changed',SCORES_ENTERED:'Entered or changed scores',SUBJECTS_CHANGED:'Changed subjects taken',PROGRESS_REMARKS_EDITED:'Edited Nursery subject remarks',REMARKS_EDITED:'Edited remarks or attendance',ADMIN_REMARK_OR_FEES_EDITED:'Edited proprietress’s remark or fees',CLASS_SUBMITTED:'Submitted the class results',CLASS_UNLOCKED:'Unlocked a class for corrections',PUPIL_ADDED:'Added pupils',PUPIL_DELETED:'Deleted a pupil permanently',PUPIL_DETAILS_EDITED:'Edited pupil details',PUPIL_NAME_CORRECTED:'Corrected a pupil’s name',PUPIL_PLACED_WAITING:'Placed pupils to wait for their teacher',PUPIL_ADMITTED:'Admitted pupils',PUPIL_REMOVED:'Removed pupils from a class',PIN_ISSUED:'Issued a parent PIN',PARENT_REPORT_OPENED:'A parent opened a report',REPORT_VIEWED:'Viewed a report card',REPORTS_PRINTED:'Printed class reports',CLASS_TEACHER_CHANGED:'Changed a class teacher',TERM_CREATED:'Created a term',ROSTER_LOCK_CHANGED:'Locked or unlocked the roster',TERM_DATES_CHANGED:'Changed term dates',SUBJECTS_EDITED:'Edited the subject list',REMARK_BANK_EDITED:'Edited the remark bank',SIGNATURE_CHANGED:'Changed the proprietress’s signature',TEACHER_SIGNATURE_UPDATED:'Teacher signature added or changed',AI_REQUEST:'Used the AI editor',AI_REQUEST_FAILED:'AI editor request failed',AI_SUGGESTION_ACCEPTED:'Accepted an AI suggestion',AI_SUGGESTION_EDITED:'Edited, then used, an AI suggestion',AI_SUGGESTION_REJECTED:'Rejected an AI suggestion',EXCEL_EXPORT:'Exported data to Excel',EXCEL_IMPORT:'Imported data from Excel',ACTIVITY_LOG_EXPORTED:'Exported the activity log',ACTIVITY_LOG_PURGED:'Cleared old activity log lines'};
+const ALOG_LABEL={LOGIN:'Logged in',LOGOUT:'Logged out',IDLE_LOGOUT:'Logged out automatically (inactive)',ACCOUNT_CREATED:'Created an account',ACCOUNT_PASSWORD_RESET:'Reset a password',ACCOUNT_DELETED:'Deleted an account',ACCOUNT_RIGHTS_CHANGED:'Account rights changed',SCORES_ENTERED:'Entered or changed scores',SUBJECTS_CHANGED:'Changed subjects taken',PROGRESS_REMARKS_EDITED:'Edited Nursery subject remarks',REMARKS_EDITED:'Edited remarks or attendance',ADMIN_REMARK_OR_FEES_EDITED:'Edited proprietress’s remark or fees',CLASS_SUBMITTED:'Submitted the class results',CLASS_UNLOCKED:'Unlocked a class for corrections',PUPIL_ADDED:'Added pupils',PUPIL_DELETED:'Deleted a pupil permanently',PUPIL_DETAILS_EDITED:'Edited pupil details',PUPIL_NAME_CORRECTED:'Corrected a pupil’s name',PUPIL_PLACED_WAITING:'Placed pupils to wait for their teacher',PUPIL_ADMITTED:'Admitted pupils',PUPIL_REMOVED:'Removed pupils from a class',PIN_ISSUED:'Issued a parent PIN',PARENT_REPORT_OPENED:'A parent opened a report',PARENT_REPORT_VIEWED:'A parent opened a report with a PIN',PARENT_PIN_FAILED:'Failed parent PIN attempt',PUPIL_GENDER_SET:'Set a pupil’s gender',PUPIL_READMITTED:'Re-admitted a pupil by admission number',PUPIL_REACTIVATED:'Marked a pupil as attending again',PUPIL_DEACTIVATED:'Marked a pupil as no longer attending',AI_HEAD_REMARK_ACCEPTED:'Accepted an AI proprietress’s remark',AI_HEAD_REMARK_EDITED:'Edited, then used, an AI proprietress’s remark',AI_HEAD_REMARK_REJECTED:'Rejected an AI proprietress’s remark',REPORT_VIEWED:'Viewed a report card',REPORTS_PRINTED:'Printed class reports',CLASS_TEACHER_CHANGED:'Changed a class teacher',TERM_CREATED:'Created a term',ROSTER_LOCK_CHANGED:'Locked or unlocked the roster',TERM_DATES_CHANGED:'Changed term dates',SUBJECTS_EDITED:'Edited the subject list',REMARK_BANK_EDITED:'Edited the remark bank',SIGNATURE_CHANGED:'Changed the proprietress’s signature',TEACHER_SIGNATURE_UPDATED:'Teacher signature added or changed',AI_REQUEST:'Used the AI editor',AI_REQUEST_FAILED:'AI editor request failed',AI_SUGGESTION_ACCEPTED:'Accepted an AI suggestion',AI_SUGGESTION_EDITED:'Edited, then used, an AI suggestion',AI_SUGGESTION_REJECTED:'Rejected an AI suggestion',EXCEL_EXPORT:'Exported data to Excel',EXCEL_IMPORT:'Imported data from Excel',ACTIVITY_LOG_EXPORTED:'Exported the activity log',ACTIVITY_LOG_PURGED:'Cleared old activity log lines'};
 const ALOG_CATS=[['session','Sign-ins'],['account','Accounts'],['results','Scores and results'],['remarks','Remarks'],['pupils','Pupils'],['roster','Roster'],['reports','Reports and PINs'],['settings','Settings'],['ai','AI editor'],['data','Excel']];
 const alWhen=s=>s?new Date(s).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
 const alTime=s=>s?new Date(s).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
-const uaShort=u=>{if(!u)return'';const b=/Edg\//.test(u)?'Edge':/Firefox\//.test(u)?'Firefox':/Chrome\//.test(u)?'Chrome':/Safari\//.test(u)?'Safari':'Browser',o=/Android/.test(u)?'Android':/iPhone|iPad/.test(u)?'iPhone/iPad':/Windows/.test(u)?'Windows':/Mac OS/.test(u)?'Mac':/Linux/.test(u)?'Linux':'';return b+(o?' on '+o:'')};
+const uaShort=u=>{if(!u)return'';const b=/SamsungBrowser\//.test(u)?'Samsung Internet':/OPR\/|Opera/.test(u)?'Opera':/Edg\//.test(u)?'Edge':/Firefox\/|FxiOS/.test(u)?'Firefox':/CriOS\//.test(u)?'Chrome':/Chrome\//.test(u)?'Chrome':/Safari\//.test(u)?'Safari':'Browser';
+ const a=u.match(/Android ([\d.]+)(?:; ([^;)]+))?/),o=a?'Android '+a[1].split('.')[0]+(a[2]&&!/^(K|wv|Linux|U)$/.test(a[2].trim())?' ('+a[2].trim().replace(/ Build\/.*$/,'')+')':''):/iPhone/.test(u)?'iPhone':/iPad/.test(u)?'iPad':/Windows/.test(u)?'Windows':/Mac OS/.test(u)?'Mac':/CrOS/.test(u)?'Chromebook':/Linux/.test(u)?'Linux':'';
+ return b+(o?' on '+o:'')+(/Mobile/.test(u)&&!/iPad|iPhone/.test(u)?' · phone':'')}
+const PIN_WHY={wrong_pin:'wrong PIN',admission_number_not_found:'admission number not found',no_pin_issued:'no PIN issued for this pupil',pin_expired:'PIN expired',paused_after_5_wrong_pins:'paused after 5 wrong PINs',too_many_tries_from_device:'too many tries from this device',pin_or_number_badly_typed:'PIN or number badly typed'};
 function alWhat(r){const d=r.detail||{},p=[],cls=r.class_id&&(D.classes||[]).find(c=>c.id===r.class_id),ses=r.session_id&&(D.sessions||[]).find(s=>s.id===r.session_id),nm=id=>id?((D.profiles||[]).find(x=>x.id===id)||{}).full_name||'a teacher':'nobody';
  if(r.entity==='pupil'&&r.entity_id&&(D.alNames||{})[r.entity_id])p.push(D.alNames[r.entity_id]);
- if(d.admission_no)p.push(d.admission_no);if(cls)p.push(clab(cls));if(ses)p.push(ses.term+' '+ses.year);
+ if(d.admission_no&&!p.some(x=>x.includes(d.admission_no)))p.push(d.admission_no);if(cls)p.push(clab(cls));if(ses)p.push(ses.term+' '+ses.year);
  if(d.email)p.push(d.email+(d.role?' ('+d.role+')':''));
  if(r.action==='CLASS_TEACHER_CHANGED')p.push(nm(d.from)+' → '+nm(d.to));if(r.action==='PUPIL_NAME_CORRECTED')p.push((d.from||'')+' → '+(d.to||''));
+ if(d.reason)p.push(PIN_WHY[d.reason]||d.reason);if(d.wrong_in_a_row)p.push(d.wrong_in_a_row+' wrong in a row');if(r.action==='PUPIL_GENDER_SET')p.push((d.from||'blank')+' → '+(d.to||''));if(r.action==='PUPIL_READMITTED')p.push(d.status==='admitted'?'admitted straight away':'waiting for the class teacher');
  if(d.code)p.push('reason: '+d.code);if(d.model)p.push(d.model);if(d.fields)p.push('fields: '+d.fields.join(', '));
  if(d.count!=null)p.push(d.count+' item(s)');if(d.changes>1)p.push(d.changes+' changes'+(d.last_at?' until '+alTime(d.last_at):''));
  if(d.open!=null)p.push(d.open?'now unlocked':'now locked');if(d.older_than_days)p.push('older than '+d.older_than_days+' days: '+d.lines_removed+' lines');
@@ -580,49 +676,65 @@ async function alLoad(more){const A=S.al=S.al||{from:'',to:'',user:'',cat:'',q:'
  try{const start=more&&A.rows?A.rows.length:0,r=await alQuery().range(start,start+A.n);if(r.error)throw r.error;
   const rows=r.data||[];A.more=rows.length>A.n;const page=rows.slice(0,A.n);A.rows=more&&A.rows?A.rows.concat(page):page;await alNames(A.rows);
   if(!more){const s=await sb.from('activity_log').select('action,user_id,category').gte('at',new Date(Date.now()-864e5).toISOString()).limit(1000);A.sum=s.data||[]}}
- catch(e){A.err=/does not exist|schema cache|activity_log/i.test(e.message||'')?'The activity log needs database update 9. Run supabase/update-9-activity-log.sql once in Supabase, then reload this page.':(e.message||'The activity log could not be loaded.');A.rows=A.rows||[];A.sum=A.sum||[]}}
+ catch(e){A.err=/does not exist|schema cache|activity_log/i.test(e.message||'')?'The activity log needs database updates 9 and 12. Run supabase/update-9-activity-log.sql, then update-12, once in Supabase, then reload this page.':(e.message||'The activity log could not be loaded.');A.rows=A.rows||[];A.sum=A.sum||[]}}
 function alRows(){const A=S.al,q2=(A.q||'').toLowerCase();
  const rows=(A.rows||[]).filter(r=>!q2||((ALOG_LABEL[r.action]||r.action)+' '+(r.user_name||'')+' '+alWhat(r)).toLowerCase().includes(q2));
  return rows.length?rows.map(r=>`<tr><td style="white-space:nowrap">${esc(alWhen(r.at))}</td><td>${esc(r.user_name||'')}${r.user_role?` <span class="mu">(${esc(r.user_role)})</span>`:''}</td><td><b>${esc(ALOG_LABEL[r.action]||r.action)}</b></td><td class="mu">${esc(alWhat(r))}</td><td class="mu">${esc(r.ip||'')}${r.user_agent?'<br>'+esc(uaShort(r.user_agent)):''}</td></tr>`).join(''):'<tr><td colspan="5" class="mu">Nothing matches these filters.</td></tr>'}
 function aActivity(){const A=S.al;if(!A||A.rows===null)return'<div class="card mu">Loading…</div>';
  const s=A.sum||[],tile=(l,v,sub)=>`<div class="tile"><div class="mu">${l}</div><div class="big">${v}</div><div class="mu">${sub||''}</div></div>`,users=new Set(s.filter(x=>x.user_id).map(x=>x.user_id)).size,cnt=a=>s.filter(x=>x.action===a).length;
  const who=[{v:'',t:'Everyone'},...(D.profiles||[]).map(p=>({v:p.id,t:p.full_name+' ('+(p.is_super?'super admin':p.role)+')'})),{v:'parents',t:'Parents (PIN)'}];
- return`<div class="card"><h2>Activity log</h2><p class="mu">Who did what, and when. Only the super admin and admin accounts can see this. It records actions, never the text of remarks or the scores themselves, and nobody can edit or delete lines. Closing the browser does not create a “logged out” line; the next login does.</p>${A.err?`<p class="no" role="alert">${esc(A.err)}</p>`:''}</div>
- ${A.err&&!(A.rows||[]).length?'':`<div class="stats">${tile('Actions, last 24 hours',s.length)}${tile('People active',users)}${tile('Logins',cnt('LOGIN'))}${tile('Classes submitted',cnt('CLASS_SUBMITTED'))}${tile('PINs issued',cnt('PIN_ISSUED'))}${tile('AI requests failed',cnt('AI_REQUEST_FAILED'),cnt('AI_REQUEST_FAILED')?'see the Details column':'')}</div>
+ return`<div class="card"><h2>Activity log</h2><p class="mu">Who did what, and when. Only the super admin and admin accounts can see this. It records actions, never the text of remarks or the scores themselves, and nobody can edit or delete lines. Closing the browser does not create a “logged out” line; the next login does. Parents appear as “Parent (PIN)”, with the device they used; failed PIN attempts show the admission number typed and why it failed (the PIN itself is never recorded).</p>${A.err?`<p class="no" role="alert">${esc(A.err)}</p>`:''}</div>
+ ${A.err&&!(A.rows||[]).length?'':`<div class="stats">${tile('Actions, last 24 hours',s.length)}${tile('People active',users)}${tile('Logins',cnt('LOGIN'))}${tile('Classes submitted',cnt('CLASS_SUBMITTED'))}${tile('PINs issued',cnt('PIN_ISSUED'))}${tile('Parent report views',cnt('PARENT_REPORT_VIEWED'))}${tile('Failed parent PINs',cnt('PARENT_PIN_FAILED'),cnt('PARENT_PIN_FAILED')?'Type: Reports and PINs':'')}${tile('AI requests failed',cnt('AI_REQUEST_FAILED'),cnt('AI_REQUEST_FAILED')?'see the Details column':'')}</div>
  <div class="card"><div class="row"><div><label for="alf1">From</label><input id="alf1" type="date" data-ch="alf" data-k="from" value="${esc(A.from)}"></div><div><label for="alf2">To</label><input id="alf2" type="date" data-ch="alf" data-k="to" value="${esc(A.to)}"></div>
  <div><label for="alf3">Who</label><select id="alf3" data-ch="alf" data-k="user">${opts(who,A.user)}</select></div><div><label for="alf4">Type</label><select id="alf4" data-ch="alf" data-k="cat">${opts([{v:'',t:'Everything'}].concat(ALOG_CATS.map(c=>({v:c[0],t:c[1]}))),A.cat)}</select></div>
  <div><label for="alq">Search these results</label><input id="alq" data-in="alq" value="${esc(A.q)}" placeholder="name, class, action…"></div></div>
  <p><button data-act="alrefresh">Refresh</button> <button data-act="alexport">Export to Excel</button> ${ME.is_super?'<button data-act="alpurge">Clear lines older than 1 year…</button>':''}</p>
  <div class="scroll"><table><tr><th>When</th><th>Who</th><th>What</th><th>Details</th><th>Device</th></tr><tbody id="altbody">${alRows()}</tbody></table></div>${A.more?'<p><button data-act="almore">Load more</button></p>':''}</div>`}`}
-function parsePupilLines(text){const names=[],dobs=[];for(const ln of text.split('\n').map(x=>x.trim()).filter(Boolean)){const i=ln.lastIndexOf(',');let name=ln,dob='';
- if(i>0){const tail=ln.slice(i+1),d=pd(tail);if(d){dob=d;name=ln.slice(0,i).trim()}else if(/\d/.test(tail))throw new Error('Check the date of birth on this line: '+ln+' (use dd/mm/yyyy)')}
- names.push(name);dobs.push(dob)}return{names,dobs}}
+const genSel=(p,dis)=>`<select data-ch="gender" data-id="${p.id}" ${dis?'disabled':''} aria-label="Gender of ${esc(p.full_name)}" class="${p.gender?'':'bad'}"><option value="" ${p.gender?'disabled':''}>Choose…</option><option ${p.gender==='Male'?'selected':''}>Male</option><option ${p.gender==='Female'?'selected':''}>Female</option></select>`;
+const GEN={m:'Male',male:'Male',boy:'Male',f:'Female',female:'Female',girl:'Female'};
+function parsePupilLines(text){const names=[],dobs=[],genders=[];for(const ln of text.split('\n').map(x=>x.trim()).filter(Boolean)){
+ const parts=ln.split(',').map(x=>x.trim());let g='',dob='';
+ if(parts.length>1&&GEN[parts[parts.length-1].toLowerCase()])g=GEN[parts.pop().toLowerCase()];
+ if(parts.length>1){const d=pd(parts[parts.length-1]);if(d){dob=d;parts.pop()}else if(/\d/.test(parts[parts.length-1]))throw new Error('Check the date of birth on this line: '+ln+' (use dd/mm/yyyy)')}
+ const name=parts.join(', ').trim();if(!name)throw new Error('A name is missing on this line: '+ln);
+ if(!g)throw new Error('Add the gender (M or F) at the end of this line: '+ln);
+ names.push(name);dobs.push(dob);genders.push(g)}return{names,dobs,genders}}
+// parents: leave the report (clears it from the screen); the phone's back button does the same
+function leaveParent(msg,again){S.reps=[];S.exp=null;S.view='login';S.msg=msg;S.bad=false;const h=S.hist;S.hist=false;render();window.scrollTo(0,0);
+ if(again){const a=document.getElementById('pa');if(a)a.focus()}if(h){S.skipPop=true;try{history.back()}catch(e){S.skipPop=false}}}
+window.addEventListener('popstate',()=>{if(S.skipPop){S.skipPop=false;return}if(S.view==='report'&&S.from==='parent'){S.hist=false;leaveParent('Enter the next child’s admission number and PIN.',true)}});
 const ACT={
  async login(){const {error}=await sb.auth.signInWithPassword({email:val('e'),password:$('#pw').value});if(error)return flash('Login failed: '+error.message,true);S.msg='';logEvent('LOGIN');await boot()},
  async logout(why){if(ME)await logEventWait(why==='idle'?'IDLE_LOGOUT':'LOGOUT');await sb.auth.signOut();ME=null;D={};T={};S={view:'login',msg:''};render()},
  toparent(){S.view='parent';S.msg='';render()},
- async tab(b){S.tab=b.dataset.t;S.msg='';T.rn=null;if(S.tab==='activity'&&ME.role==='admin'){S.al=S.al||undefined;if(!S.al||S.al.rows===null)render();await alLoad(false)}if(S.tab==='teachers'&&ME.role==='admin'){try{const r=await sb.rpc('activity_last_seen');D.seen=Object.fromEntries((r.data||[]).map(x=>[x.user_id,x.last_at]))}catch(e){}}if(S.tab==='roster'&&ME.role==='admin')await rsInit();if(S.tab==='analytics'&&ME.role==='admin'&&(!D.an||D.an.cls.id!==S.an.cls||D.an.sid!==S.an.sid))await anLoad();render()},
+ async tab(b){S.tab=b.dataset.t;S.msg='';T.rn=null;if(S.tab==='activity'&&ME.role==='admin'){if(!S.al||S.al.rows===null)render();await alLoad(false)}if(S.tab==='teachers'&&ME.role==='admin'){try{const r=await sb.rpc('activity_last_seen');D.seen=Object.fromEntries((r.data||[]).map(x=>[x.user_id,x.last_at]))}catch(e){}}if(S.tab==='roster'&&ME.role==='admin')await rsInit();if(S.tab==='analytics'&&ME.role==='admin'&&(!D.an||D.an.cls.id!==S.an.cls||D.an.sid!==S.an.sid))await anLoad();render()},
  async pw(){const p=await askPassword('Type your new password.');if(!p)return;if(p.length<10)return flash('Password must be at least 10 characters.',true);const {error}=await sb.auth.updateUser({password:p});flash(error?error.message:'Password changed.',!!error)},
  async claim(){const [l,a]=val('lv').split('|');await q(sb.rpc('claim_class',{lvl:l,a}));await tInit();flash('Class set.')},
  async setterm(){localStorage.setItem('sid',val('ts'));await tInit();flash('Term set.')},
  async addpupils(){let r;try{r=parsePupilLines($('#nm').value)}catch(e){return flash(e.message,true)}if(!r.names.length)return;
-  await q(sb.rpc('add_pupils',{c:D.my.id,s:T.sid,names:r.names,dobs:r.dobs}));await tInit();flash(r.names.length+' pupil(s) added.')},
+  await q(sb.rpc('add_pupils',{c:D.my.id,s:T.sid,names:r.names,dobs:r.dobs,genders:r.genders}));await tInit();flash(r.names.length+' pupil(s) added.')},
+ rnstart(b){const p=[...T.d.pupils,...(T.d.pending||[])].find(x=>x.id===b.dataset.id);if(!p||locked())return;T.rn={id:p.id,v:p.full_name};render();const el=document.getElementById('rnv');if(el){el.focus();el.select()}},
+ rncancel(){T.rn=null;render()},
+ async rnsave(){const r=T.rn;if(!r||locked())return;const v=String(r.v||'').replace(/\s+/g,' ').trim(),p=[...T.d.pupils,...(T.d.pending||[])].find(x=>x.id===r.id);if(!p)return;
+  if(v===p.full_name){T.rn=null;return render()}
+  if(v.length<2||v.length>120||!/^\p{L}[\p{L} .'’-]*$/u.test(v)||!/\p{L}\p{L}/u.test(v))return flash('A name may contain only letters, spaces, hyphens, apostrophes and full stops (2 to 120 characters).',true);
+  if(T.d.pupils.some(x=>x.id!==p.id&&x.full_name.toLowerCase()===v.toLowerCase())&&!confirm('Another pupil in this class already has the name “'+v+'”. Save anyway?'))return;
+  const name=await q(sb.rpc('rename_pupil',{p_pupil:p.id,p_session:T.sid,p_name:v}));p.full_name=name;T.rn=null;S.msg='Name corrected: '+name;S.bad=false;render()},
  async rmpupil(b){if(!confirm('Remove this pupil from this term’s class list?'))return;await q(sb.from('roster').update({status:'removed'}).eq('pupil_id',b.dataset.id).eq('session_id',T.sid).eq('class_id',D.my.id));await tInit();render()},
  async admit(b){await q(sb.from('roster').update({status:'admitted'}).eq('pupil_id',b.dataset.id).eq('session_id',T.sid).eq('class_id',D.my.id));await tInit();flash('Pupil admitted to your class.')},
  async admitall(){await q(sb.from('roster').update({status:'admitted'}).eq('session_id',T.sid).eq('class_id',D.my.id).eq('status','pending'));await tInit();flash('All waiting pupils admitted.')},
- async allsub(b){if(T.busyAll)return;T.busyAll=1;document.querySelectorAll('[data-act="allsub"]').forEach(x=>x.disabled=true);
-  try{const s=b.dataset.s,rows=T.d.pupils.filter(p=>!T.d.E[p.id+'|'+s]).map(p=>({pupil_id:p.id,subject_id:s,session_id:T.sid}));
-   if(rows.length)await q(sb.from('pupil_subjects').upsert(rows,{onConflict:'pupil_id,subject_id,session_id',ignoreDuplicates:true}));await tInit();render()}
-  catch(e){try{await tInit();render()}catch(e2){}}
-  finally{T.busyAll=0}},
+ async allsub(b){const s=b.dataset.s,rows=T.d.pupils.filter(p=>!T.d.E[p.id+'|'+s]).map(p=>({pupil_id:p.id,subject_id:s,session_id:T.sid}));
+  if(rows.length)await q(sb.from('pupil_subjects').insert(rows));await tInit();render()},
  async submit(){if(!confirm('Submit results to the admin? You will not be able to edit afterwards.'))return;await q(sb.rpc('submit_class',{c:D.my.id,s:T.sid}));await tInit();flash('Results submitted to admin.')},
  async unlock(){await q(sb.from('submissions').update({status:'draft'}).eq('class_id',S.acls).eq('session_id',S.asid));await aLoad();flash('Unlocked. The teacher can edit again.')},
  async viewrep(b){const r=await q(sb.rpc('admin_report',{p:b.dataset.id,s:S.asid}));logEvent('REPORT_VIEWED',{pupil_id:b.dataset.id,session_id:S.asid,class_id:S.acls});S.reps=[r];S.exp=null;S.from='admin';S.view='report';render()},
  async printall(){const d=D.a,ses=D.sessions.find(x=>x.id===S.asid);const ids=d.pupils.filter(p=>!pstat(d,p,ctxFor(d,ses)).miss.length).map(p=>p.id);
   S.reps=await Promise.all(ids.map(id=>q(sb.rpc('admin_report',{p:id,s:S.asid}))));logEvent('REPORTS_PRINTED',{count:ids.length,session_id:S.asid,class_id:S.acls});S.exp=null;S.from='admin';S.view='report';render()},
  async pin(b){const id=b.dataset.id,days=Number($('#d'+id).value),pin=await q(sb.rpc('issue_pin',{p:id,s:S.asid,days}));S.pin={id,pin,exp:Date.now()+days*864e5};render()},
- async parentgo(){const r=await q(sb.rpc('parent_report',{adm:val('pa'),pin:val('pp')}));if(!r.ok)return flash(r.error,true);S.reps=[r.report];S.exp=r.expires_at;S.from='parent';S.pv=S.view;S.view='report';S.msg='';render()},
- back(){S.view=S.from==='parent'?'login':'admin';render()},
+ async parentgo(){const r=await q(sb.rpc('parent_report',{adm:val('pa'),pin:val('pp')}));if(!r.ok)return flash(r.error,true);S.reps=[r.report];S.exp=r.expires_at;S.from='parent';S.pv=S.view;S.view='report';S.msg='';try{history.pushState({rep:1},'');S.hist=true}catch(e){}render();window.scrollTo(0,0)},
+ back(){if(S.from==='parent')return ACT.pnext();S.view='admin';render()},
+ pnext(){leaveParent('Enter the next child’s admission number and PIN.',true)},
+ pexit(){leaveParent('You have left the report. Thank you.',false)},
  print(){window.print()},
  async addsub(b){const sec=b.dataset.sec,n=val('ns'+sec);if(!n)return;const mx=Math.max(0,...D.allsub.filter(s=>s.section===sec).map(s=>s.sort));
   await q(sb.from('subjects').insert({section:sec,name:n,sort:mx+1}));await aInit();flash('Subject added.')},
@@ -649,23 +761,43 @@ const ACT={
   const all=(await q(sb.from('roster').select('pupil_id').eq('class_id',c.id).eq('session_id',S.asid))).map(x=>x.pupil_id);for(let i=0;i<all.length;i+=100)await q(sb.from('pupils').delete().in('id',all.slice(i,i+100)));D.an=null;await aLoad();flash(clab(c)+' cleared for this term: '+all.length+' pupils deleted.')},
  async openclass(b){S.acls=b.dataset.id;await aLoad();render();window.scrollTo(0,document.body.scrollHeight>0?400:0)},
  async refresh(){await aInit();flash('Refreshed.')},
+ async alrefresh(){S.al.rows=null;render();await alLoad(false);render()},
+ async almore(){await alLoad(true);render()},
+ async alexport(){try{await loadXLSX();const A=S.al;flash('Preparing the Excel file…');const rows=await fetchAll(()=>alQuery());await alNames(rows);
+   const data=rows.map(r=>({When:alWhen(r.at),Who:r.user_name||'',Role:r.user_role||'',What:ALOG_LABEL[r.action]||r.action,Code:r.action,Type:r.category,Details:alWhat(r),'Device address':r.ip||'',Browser:uaShort(r.user_agent)}));
+   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),'Activity');XLSX.writeFile(wb,'Comence_Activity_Log_'+new Date().toISOString().slice(0,10)+'.xlsx');logEvent('ACTIVITY_LOG_EXPORTED',{count:data.length});flash('Activity log downloaded: '+data.length+' lines.')}catch(e){flash(e.message,true)}},
+ async alpurge(){if(!ME.is_super)return;if(!confirm('Permanently clear activity log lines older than 1 year? The clearing itself is recorded.'))return;const n=await q(sb.rpc('purge_activity_log',{days:365}));await alLoad(false);flash(n+' old lines cleared.')},
  async rsToggle(){const s=D.sessions.find(x=>x.id===S.rs.to),was=!!s.roster_open;await q(sb.from('sessions').update({roster_open:!was}).eq('id',s.id));await aInit();await rsLoad();flash(was?'Roster locked.':'Roster unlocked: class teachers can now add and admit pupils.')},
  async rsApply(){const R=S.rs;if(rsMode()!=='promote')return flash('Promotion is done into the 1st Term of a new session. Choose that term and the last term of the previous session.',true);const ex=new Map(D.rs.to.map(x=>[x.pupil_id,x])),rows=[];
   Object.entries(R.mv).forEach(([pid,v])=>{const [k,cid]=v.split('|');if(k==='x')return;const e=ex.get(pid);if(e&&e.status!=='pending')return;rows.push({pupil_id:pid,session_id:R.to,class_id:cid,status:k==='c'?'admitted':'pending',source:k==='c'?'carried':k==='p'?'promoted':'repeated',created_by:ME.id})});
   if(!rows.length)return flash('Nothing to add: everyone already has a place or is leaving.',true);
   for(let i=0;i<rows.length;i+=400)await q(sb.from('roster').upsert(rows.slice(i,i+400),{onConflict:'pupil_id,session_id'}));
   await aOver();await rsLoad();flash(rows.length+' pupils placed. Promoted and repeating pupils now wait for their class teacher to admit them (unlock the roster so teachers can).')},
+ async ralook(){const R=S.rs,text=$('#radm').value,list=[...new Set(text.split(/[\n,;]+/).map(x=>x.replace(/\s+/g,'').toUpperCase()).filter(Boolean))].slice(0,100);
+  R.ra={text,cls:(R.ra||{}).cls||'',admit:!!(R.ra||{}).admit};if(!list.length)return flash('Type at least one admission number.',true);
+  const ps=await q(sb.from('pupils').select('id,admission_no,full_name,gender,active').in('admission_no',list)),ids=ps.map(x=>x.id);
+  const ro=ids.length?await q(sb.from('roster').select('pupil_id,session_id,class_id,status').in('pupil_id',ids)):[],order=chron().map(x=>x.id);
+  R.ra.rows=list.map(adm=>{const p=ps.find(x=>x.admission_no===adm),mine=p?ro.filter(x=>x.pupil_id===p.id):[];
+   const last=mine.filter(x=>x.session_id!==R.to).sort((a,b)=>order.indexOf(b.session_id)-order.indexOf(a.session_id))[0];
+   return{adm,p,last,now:mine.find(x=>x.session_id===R.to)}});
+  if(!R.ra.cls){const f=R.ra.rows.find(x=>x.last);if(f)R.ra.cls=f.last.class_id}
+  S.msg='';render()},
+ async readmit(){const R=S.rs,RA=R.ra;if(!RA||!RA.rows)return;const c=val('rrc'),admit=$('#radmit').checked;RA.cls=c;RA.admit=admit;
+  if(!c)return flash('Choose the class to re-admit into.',true);
+  const adms=RA.rows.filter(x=>x.p&&!(x.now&&x.now.status!=='removed')).map(x=>x.adm);if(!adms.length)return;
+  const cname=clab(D.classes.find(x=>x.id===c));
+  if(!confirm('Re-admit '+adms.length+' pupil'+(adms.length>1?'s':'')+' into '+cname+' for '+(x=>x?x.term+' '+x.year:'this term')(D.sessions.find(x=>x.id===R.to))+(admit?', admitted straight away':', waiting for the class teacher to admit them')+'?'))return;
+  const r=await q(sb.rpc('readmit_pupils',{p_adm:adms,p_class:c,p_session:R.to,p_admit:admit}));
+  const sk=(r.skipped||[]).map(x=>x.admission_no+': '+x.reason).join(' ');R.ra=null;await aOver();await rsLoad();
+  flash((r.placed||[]).length+' pupil'+((r.placed||[]).length===1?'':'s')+' re-admitted into '+cname+(admit?'.':', waiting for the class teacher to admit them (unlock the roster so the teacher can).')+(sk?' Not re-admitted: '+sk:''),!!sk&&!(r.placed||[]).length)},
  async rsadd(){let r;try{r=parsePupilLines($('#rnm').value)}catch(e){return flash(e.message,true)}if(!r.names.length)return;
-  await q(sb.rpc('add_pupils',{c:val('rac'),s:S.rs.to,names:r.names,dobs:r.dobs}));await aOver();await rsLoad();flash(r.names.length+' pupil(s) added and waiting for the class teacher to admit them.')},
+  await q(sb.rpc('add_pupils',{c:val('rac'),s:S.rs.to,names:r.names,dobs:r.dobs,genders:r.genders}));await aOver();await rsLoad();flash(r.names.length+' pupil(s) added and waiting for the class teacher to admit them.')},
  async rsadmitc(b){await q(sb.from('roster').update({status:'admitted'}).eq('session_id',S.rs.to).eq('class_id',b.dataset.id).eq('status','pending'));await aOver();await rsLoad();flash('Waiting pupils admitted.')},
- async aigo(b){const {p,f,s,m}=b.dataset,key=aiKey(p,f,s);T.ai=T.ai||{};if(locked())return;const cur=T.ai[key];if(cur&&cur.status==='loading')return;
-  const ta=aiField(p,f);if(!ta)return;const text=ta.value.trim();
-  if(text.length<3){T.ai[key]={status:'error',msg:'Type your observation first (at least a few words), then use the AI editor.'};return aiPaintKey(key)}
-  T.ai[key]={status:'loading',mode:m,orig:ta.value};aiPaintKey(key);
-  try{const r=await aiCall({action:'suggest',pupil_id:p,session_id:T.sid,field:f,subject_id:f==='subject'?s:undefined,mode:m,text:ta.value});
-   T.ai[key]=r.ok?{status:'ready',mode:m,orig:ta.value,sug:r.edited_remark,edit:r.edited_remark,id:r.id,notes:r.notes||'',editing:false}:{status:'error',msg:(r.error||'The AI editor could not help this time. Please continue writing manually.')+(r.code?' (reference: '+r.code+')':'')}}
-  catch(e){T.ai[key]={status:'error',msg:'The AI editor could not be reached. Please continue writing manually.'}}
-  aiPaintKey(key)},
+ async aigo(b){const {p,f,s,m}=b.dataset,key=aiKey(p,f,s);T.ai=T.ai||{};if(aiLocked(f))return;const cur=T.ai[key];if(cur&&cur.status==='loading')return;if(cur&&cur.status==='ready')aiDecide(key,'rejected');   // "Polish again": the earlier suggestion is recorded as not used
+  await aiRun(p,f,s,m)},
+ async aibatch(b){if(aiLocked(b.dataset.f))return;await aiBatch(b.dataset.f,b.dataset.m)},
+ aistop(){if(T.aib)T.aib.stop=true},
+ aiacceptall(b){aiAcceptAll(b.dataset.f)},
  aiaccept(b){aiApply(b,false)},
  aiuse(b){aiApply(b,true)},
  aiedit(b){const key=aiKey(b.dataset.p,b.dataset.f,b.dataset.s),st=T.ai[key];if(st&&st.status==='ready'){st.editing=true;aiPaintKey(key)}},
@@ -675,19 +807,6 @@ const ACT={
   try{const s=await aiCall({action:'status'}),r=await aiCall({action:'selftest'});
    const lines=['Switched on (AI_EDITOR_ENABLED): '+(s&&s.enabled?'yes':'NO'),'Key and model set up: '+(s&&s.configured?'yes':'NO'),r.ok?('Test edit worked with model '+r.model+' in '+r.ms+' ms. Sample in: “'+r.sample_in+'” Sample out: “'+r.sample_out+'”'):('Test failed ('+(r.code||'error')+'): '+(r.hint||r.error||'no detail'))];
    if(out)out.innerHTML=lines.map(x=>'<p>'+esc(x)+'</p>').join('')}catch(e){if(out)out.textContent='The test could not run: '+e.message}},
- async alrefresh(){S.al.rows=null;render();await alLoad(false);render()},
- async almore(){await alLoad(true);render()},
- async alexport(){try{await loadXLSX();const A=S.al;flash('Preparing the Excel file…');const rows=await fetchAll(()=>alQuery());await alNames(rows);
-   const data=rows.map(r=>({When:alWhen(r.at),Who:r.user_name||'',Role:r.user_role||'',What:ALOG_LABEL[r.action]||r.action,Code:r.action,Type:r.category,Details:alWhat(r),'Device address':r.ip||'',Browser:uaShort(r.user_agent)}));
-   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(data),'Activity');XLSX.writeFile(wb,'Comence_Activity_Log_'+new Date().toISOString().slice(0,10)+'.xlsx');logEvent('ACTIVITY_LOG_EXPORTED',{count:data.length});flash('Activity log downloaded: '+data.length+' lines.')}catch(e){flash(e.message,true)}},
- async alpurge(){if(!ME.is_super)return;if(!confirm('Permanently clear activity log lines older than 1 year? The clearing itself is recorded.'))return;const n=await q(sb.rpc('purge_activity_log',{days:365}));await alLoad(false);flash(n+' old lines cleared.')},
- rnstart(b){const p=[...T.d.pupils,...(T.d.pending||[])].find(x=>x.id===b.dataset.id);if(!p||locked())return;T.rn={id:p.id,v:p.full_name};render();const el=document.getElementById('rnv');if(el){el.focus();el.select()}},
- rncancel(){T.rn=null;render()},
- async rnsave(){const r=T.rn;if(!r||locked())return;const v=String(r.v||'').replace(/\s+/g,' ').trim(),p=[...T.d.pupils,...(T.d.pending||[])].find(x=>x.id===r.id);if(!p)return;
-  if(v===p.full_name){T.rn=null;return render()}
-  if(v.length<2||v.length>120||!/^\p{L}[\p{L} .'’-]*$/u.test(v)||!/\p{L}\p{L}/u.test(v))return flash('A name may contain only letters, spaces, hyphens, apostrophes and full stops (2 to 120 characters).',true);
-  if(T.d.pupils.some(x=>x.id!==p.id&&x.full_name.toLowerCase()===v.toLowerCase())&&!confirm('Another pupil in this class already has the name “'+v+'”. Save anyway?'))return;
-  const name=await q(sb.rpc('rename_pupil',{p_pupil:p.id,p_session:T.sid,p_name:v}));p.full_name=name;T.rn=null;S.msg='Name corrected: '+name;S.bad=false;render()},
  async sign(){const n=val('sgn');if(!n)return flash('Type the name to sign with.',true);await q(sb.from('teacher_signatures').upsert({class_id:D.my.id,session_id:T.sid,typed_name:n},{onConflict:'class_id,session_id'}));await tInit();flash('Signed.')},
  async rmsig(){await q(sb.from('teacher_signatures').update({image:null}).eq('class_id',S.acls).eq('session_id',S.asid));await aLoad();flash('Signature image removed.')},
  async rmpsig(){await q(sb.from('settings').delete().eq('key','proprietress_signature'));D.psig='';flash('Signature removed.')},
@@ -695,16 +814,14 @@ const ACT={
   await q(sb.from('remark_bank').insert({kind:k,text:t,band:val('nbb'+k)||null,sort:mx+1}));D.bank=await q(sb.from('remark_bank').select('*').order('sort'));flash('Remark added.')},
  async suggest(b){const kind=b.dataset.kind,te=kind==='teacher',d=te?T.d:D.a,sid=te?T.sid:S.asid,f=te?'teacher_remark':'head_remark',rows=[],used={};
   d.pupils.forEach(p=>{const r=d.R[p.id]||{};if(r[f])return;const a=avgOf(d,p);if(a==null)return;const g=grade(num(a)),list=(D.bank||[]).filter(x=>x.kind===kind&&x.active&&x.band===g).sort((x,y)=>x.sort-y.sort);
-   if(!list.length)return;used[g]=(used[g]||0)+1;const opt=list[(used[g]-1)%list.length];rows.push({pupil_id:p.id,session_id:sid,[f]:opt.text});(d.R[p.id]=d.R[p.id]||{pupil_id:p.id})[f]=opt.text});
+   if(!list.length)return;used[g]=(used[g]||0)+1;const opt=list[(used[g]-1)%list.length],txt=personalise(opt.text,p);rows.push({pupil_id:p.id,session_id:sid,[f]:txt});(d.R[p.id]=d.R[p.id]||{pupil_id:p.id})[f]=txt});
   if(!rows.length)return flash('Nothing to suggest: pupils need scores first, or already have remarks.',true);
   await q(sb.from('remarks').upsert(rows,{onConflict:'pupil_id,session_id'}));flash(rows.length+' remark(s) filled in. You can edit any of them.')}
 };
 const CH={
- async enrol(t){const k=t.dataset.p+'|'+t.dataset.s;T.busy=T.busy||{};if(T.busy[k]){t.checked=!t.checked;return}T.busy[k]=1;t.disabled=true;
-  try{if(t.checked){await q(sb.from('pupil_subjects').upsert({pupil_id:t.dataset.p,subject_id:t.dataset.s,session_id:T.sid},{onConflict:'pupil_id,subject_id,session_id',ignoreDuplicates:true}));T.d.E[k]=1}
-   else{await q(sb.from('scores').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));await q(sb.from('progress_remarks').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));await q(sb.from('pupil_subjects').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));delete T.d.E[k];delete T.d.Sc[k];delete T.d.PR[k]}}
-  catch(e){try{await tInit();render()}catch(e2){}}      // the message is already showing; reload so the ticks show what is really saved
-  finally{delete T.busy[k];t.disabled=false}},
+ async enrol(t){if(t.checked)await q(sb.from('pupil_subjects').insert({pupil_id:t.dataset.p,subject_id:t.dataset.s,session_id:T.sid}));
+  else{await q(sb.from('scores').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));await q(sb.from('progress_remarks').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid));await q(sb.from('pupil_subjects').delete().eq('pupil_id',t.dataset.p).eq('subject_id',t.dataset.s).eq('session_id',T.sid))}
+  const k=t.dataset.p+'|'+t.dataset.s;if(t.checked)T.d.E[k]=1;else{delete T.d.E[k];delete T.d.Sc[k];delete T.d.PR[k]}},
  subj(t){T.subj=t.value;render()},
  async beh(t){const p=t.dataset.p,r=T.d.R[p]=T.d.R[p]||{pupil_id:p},b=r.behaviour=r.behaviour||{};b[t.dataset.k]=t.value;
   await q(sb.from('remarks').upsert({pupil_id:p,session_id:T.sid,behaviour:b},{onConflict:'pupil_id,session_id'}))},
@@ -712,10 +829,12 @@ const CH={
  async subname(t){await q(sb.from('subjects').update({name:t.value.trim()}).eq('id',t.dataset.id))},
  async subact(t){await q(sb.from('subjects').update({active:t.checked}).eq('id',t.dataset.id))},
  async assign(t){await q(sb.from('classes').update({teacher_id:t.value||null}).eq('id',t.dataset.id));const c=D.classes.find(x=>x.id===t.dataset.id);if(c)c.teacher_id=t.value||null;render()},
- async alf(t){S.al[t.dataset.k]=t.value;S.al.rows=null;render();await alLoad(false);render()},
  async resume(t){await q(sb.from('sessions').update({resume_date:t.value||null}).eq('id',t.dataset.id));const s=D.sessions.find(x=>x.id===t.dataset.id);if(s)s.resume_date=t.value||null;render()},
  async xlfile(t){if(!t.files[0])return;try{const r=await parseImport(t.files[0]);S.im=r;S.imKeys=r.keys;render()}catch(e){flash(e.message,true)}},
  async an(t){S.an[t.dataset.k]=t.value;if(t.dataset.k==='cls'||t.dataset.k==='sid'){if(t.dataset.k==='cls')S.an.pid='';await anLoad()}render()},
+ async alf(t){S.al[t.dataset.k]=t.value;S.al.rows=null;render();await alLoad(false);render()},
+ async gender(t){if(!t.value)return;const sid=S.view==='admin'?S.asid:T.sid,list=S.view==='admin'?D.a.pupils:T.d.pupils,p=list.find(x=>x.id===t.dataset.id);
+  const g=await q(sb.rpc('set_pupil_gender',{p_pupil:t.dataset.id,p_session:sid,p_gender:t.value}));if(p)p.gender=g;flash('Gender saved'+(p?' for '+p.full_name:'')+'.');render()},
  async dob(t){await q(sb.from('pupils').update({dob:t.value||null}).eq('id',t.dataset.id));const p=T.d.pupils.find(x=>x.id===t.dataset.id);if(p)p.dob=t.value||null},
  async endd(t){await q(sb.from('sessions').update({end_date:t.value||null}).eq('id',t.dataset.id));const s=D.sessions.find(x=>x.id===t.dataset.id);if(s)s.end_date=t.value||null;render()},
  async rostopen(t){await q(sb.from('sessions').update({roster_open:t.checked}).eq('id',t.dataset.id));const s=D.sessions.find(x=>x.id===t.dataset.id);if(s)s.roster_open=t.checked;render()},
@@ -723,7 +842,7 @@ const CH={
  rsbatch(t){if(!t.value)return;const R=S.rs,cid=t.dataset.cid,ex=new Map(D.rs.to.map(x=>[x.pupil_id,x]));D.rs.from.filter(x=>x.status==='admitted'&&x.class_id===cid).forEach(x=>{const e=ex.get(x.pupil_id);if(!e||e.status==='pending')R.mv[x.pupil_id]=t.value});render()},
  rsmv(t){S.rs.mv[t.dataset.id]=t.value},
  arc(){setTimeout(()=>{const a=document.activeElement;if(!a||a===document.body||!app.contains(a))render()},250)},
- pick(t){if(!t.value)return;const te=t.dataset.kind==='teacher',inp=t.closest('.pup').querySelector('[data-f='+(te?'teacher_remark':'head_remark')+']');inp.value=t.value;IN[te?'rem':'arem'](inp);t.value='';if(!te)render()},
+ pick(t){if(!t.value)return;const te=t.dataset.kind==='teacher',inp=t.closest('.pup').querySelector('[data-f='+(te?'teacher_remark':'head_remark')+']');inp.value=personalise(t.value,pupilById(inp.dataset.p));IN[te?'rem':'arem'](inp);t.value='';if(!te)render()},
  async upsig(t){try{const url=await fileToSig(t.files[0]);
   if(t.dataset.who==='prop'){await q(sb.from('settings').upsert({key:'proprietress_signature',value:url}));D.psig=url}
   else{await q(sb.from('teacher_signatures').upsert({class_id:S.acls,session_id:S.asid,image:url},{onConflict:'class_id,session_id'}));await aLoad()}
@@ -741,8 +860,6 @@ const IN={
   tr.querySelector('.tot').textContent=ok?fx(num(r.ca+r.exam)):'–';tr.querySelector('.gr').textContent=ok?grade(num(r.ca+r.exam)):'–';$('#st').textContent='…';
   later(k,async()=>{const {error}=await sb.from('scores').upsert({pupil_id:p,subject_id:T.subj,session_id:T.sid,ca:r.ca,exam:r.exam,updated_by:ME.id},{onConflict:'pupil_id,session_id,subject_id'});
    const s=$('#st');if(s)s.textContent=error?'Not saved: '+error.message:'Saved ✓'})},
- rnv(t){if(T.rn)T.rn.v=t.value},
- alq(t){S.al.q=t.value;const el=document.getElementById('altbody');if(el)el.innerHTML=alRows()},
  aiedit(t){const st=T.ai&&T.ai[aiKey(t.dataset.p,t.dataset.f,t.dataset.s)];if(st)st.edit=t.value},
  prog(t){const p=t.dataset.p,k=p+'|'+T.subj,v=t.value;T.d.PR[k]=v;$('#st').textContent='…';
   later(k,async()=>{const {error}=await sb.from('progress_remarks').upsert({pupil_id:p,subject_id:T.subj,session_id:T.sid,remark:v,updated_by:ME.id},{onConflict:'pupil_id,subject_id,session_id'});
@@ -751,6 +868,8 @@ const IN={
   later(p+f,()=>sb.from('remarks').upsert({pupil_id:p,session_id:T.sid,[f]:v},{onConflict:'pupil_id,session_id'}).then(r=>{if(r.error)flash(r.error.message,true)}))},
  arem(t){const p=t.dataset.p,f=t.dataset.f,v=t.type==='number'?(t.value===''?null:Number(t.value)):t.value;(D.a.R[p]=D.a.R[p]||{pupil_id:p})[f]=v;
   later(p+f,()=>sb.from('remarks').upsert({pupil_id:p,session_id:S.asid,[f]:v},{onConflict:'pupil_id,session_id'}).then(r=>{if(r.error)flash(r.error.message,true)}))},
+ alq(t){S.al.q=t.value;const el=document.getElementById('altbody');if(el)el.innerHTML=alRows()},
+ rnv(t){if(T.rn)T.rn.v=t.value},
  pmail(t){const v=t.value.trim();if(v&&!okMail(v)){t.classList.add('bad');return}t.classList.remove('bad');later(t.dataset.p+'m',()=>sb.from('pupils').update({parent_email:t.value.trim()||null}).eq('id',t.dataset.p).then(r=>{if(r.error)flash(r.error.message,true)}))}
 };
 async function api(body){const {data:{session}}=await sb.auth.getSession();
@@ -758,7 +877,7 @@ async function api(body){const {data:{session}}=await sb.auth.getSession();
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Request failed');return j}
 app.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;S.msg=S.msg&&b.dataset.act==='tab'?'':S.msg;Promise.resolve(ACT[b.dataset.act](b)).catch(()=>{})});
 app.addEventListener('change',e=>{const t=e.target,f=t.dataset.ch&&CH[t.dataset.ch];if(f)Promise.resolve(f(t)).catch(()=>{})});
-app.addEventListener('keydown',e=>{const t=e.target;if(t&&t.id==='rnv'){if(e.key==='Enter'){e.preventDefault();Promise.resolve(ACT.rnsave()).catch(()=>{})}else if(e.key==='Escape'){ACT.rncancel()}}});
 app.addEventListener('input',e=>{const t=e.target,f=t.dataset.in&&IN[t.dataset.in];if(f)f(t);if(t.hasAttribute('data-chk'))showChk(t)});
+app.addEventListener('keydown',e=>{const t=e.target;if(t&&t.id==='rnv'){if(e.key==='Enter'){e.preventDefault();Promise.resolve(ACT.rnsave()).catch(()=>{})}else if(e.key==='Escape'){ACT.rncancel()}}});
 document.getElementById('who').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)Promise.resolve(ACT[b.dataset.act](b)).catch(()=>{})});
 boot();

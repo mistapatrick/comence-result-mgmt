@@ -1,5 +1,5 @@
 -- UPDATE 9 for the Comence portal: ACTIVITY LOG for admin-level accounts (super admin and the school owner/proprietress).
--- Run ONCE in Supabase SQL Editor, after update-8. ADDITIVE: one new table plus triggers that only WRITE log lines.
+-- Run in Supabase SQL Editor, after update-8. Safe to run again (nothing is duplicated or lost). ADDITIVE: one new table plus triggers that only WRITE log lines.
 -- It never stores remark text, scores, passwords, PINs or any pupil's personal content: only who did what, when, to which class/term, and (for sign-ins) from which device address.
 -- If a logging step ever fails, the teacher's real work is NOT blocked (the failure is swallowed).
 -- Rollback:  drop trigger statements are named act_*; to remove everything: drop table activity_log cascade; drop function activity_trigger(), _act(...), log_client_event(text,jsonb), activity_last_seen(), purge_activity_log(int);
@@ -28,6 +28,7 @@ alter table activity_log enable row level security;
 revoke all on activity_log from anon, authenticated;
 grant select on activity_log to authenticated;                 -- read only, and only admins pass the policy below
 revoke all on sequence activity_log_id_seq from anon, authenticated;
+drop policy if exists al_admin_read on activity_log;   -- safe to run again
 create policy al_admin_read on activity_log for select using (is_admin());
 -- no insert, update or delete policy exists: nobody can edit or erase the log through the portal
 

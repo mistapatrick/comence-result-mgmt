@@ -111,10 +111,44 @@ function validateOutput(rawText, ctx) {
   if (sim < (ctx.mode === 'polish' ? 0.5 : 0.25)) notes.push('The AI changed more than usual. Please compare the two versions carefully.');
   if (inClaims.length) notes.push('Your remark mentions a developmental or health concern. Please check the wording carefully before it goes to parents.');
   const M = /\b(he|his|him|himself|boy)\b/i, F = /\b(she|her|hers|herself|girl)\b/i;
-  if ((M.test(out) && !M.test(ctx.input)) || (F.test(out) && !F.test(ctx.input))) notes.push('The AI used he/she (or his/her) but your note did not say whether the child is a boy or a girl. Please check the pronouns are correct.');
+  if (ctx.gender === 'Male' || ctx.gender === 'Female') {
+    const wrong = ctx.gender === 'Male' ? F : M;   // the recorded gender decides; any pronoun of the other kind is worth a second look
+    if (wrong.test(out)) notes.push('This pupil is recorded as ' + (ctx.gender === 'Male' ? 'a boy' : 'a girl') + ', but the suggestion uses ' + (ctx.gender === 'Male' ? 'she/her' : 'he/his') + '. Please check the pronouns.');
+  } else if ((M.test(out) && !M.test(ctx.input)) || (F.test(out) && !F.test(ctx.input))) notes.push('The AI used he/she (or his/her) but no gender is recorded for this pupil and your note did not say. Please check the pronouns are correct, or record the gender on the Pupils tab.');
   const inPraise = matchesOf(PRAISE, ctx.input), newPraise = matchesOf(PRAISE, out).filter(w => !inPraise.includes(w));
   if (newPraise.length) notes.push('The AI used stronger words than your note (' + newPraise.join(', ') + '). Please check they are fair.');
   return { ok: true, edited: out, notes: notes.join(' ').slice(0, 390), similarity: sim };
 }
 
-module.exports = { MIN_CHARS, maxChars, MAX_OUT, levelGroup, cleanInput, findPersonalData, deidentify, restoreName, validateOutput, sameText, looksFinished, useName };
+// The proprietress's remark is WRITTEN from the observations, not edited, so it is not compared word by word with them.
+// It still may not add numbers, conditions or diagnoses that are not in the observations, and stronger praise is flagged.
+// ctx: { input (all de-identified observations, joined), gender }
+function validateGenerated(rawText, ctx) {
+  let t = String(rawText || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  let o; try { o = JSON.parse(t); } catch (e) { return { ok: false, code: 'BAD_REPLY' }; }
+  if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.edited_remark !== 'string') return { ok: false, code: 'BAD_REPLY' };
+  if (o.notes != null && typeof o.notes !== 'string') return { ok: false, code: 'BAD_REPLY' };
+  const out = o.edited_remark.replace(/\s+/g, ' ').trim().replace(/^["“”]+|["“”]+$/g, '').trim();
+  if (out.length < 40 || out.length > 600) return { ok: false, code: 'BAD_REPLY' };
+  if (/[<>`{}]|\*\*|^#|\bjavascript:/i.test(out)) return { ok: false, code: 'BAD_REPLY' };
+  if (/[\[\]]/.test(out.replace(/\[CHILD\]/g, ''))) return { ok: false, code: 'BAD_REPLY' };
+  const allowed = numbersIn(ctx.input);
+  for (const n of (out.match(/\d+/g) || []).map(Number)) if (!allowed.has(n)) return { ok: false, code: 'UNSUPPORTED_CLAIM' };
+  const inClaims = matchesOf(CLAIM, ctx.input);
+  if (matchesOf(CLAIM, out).some(c => !inClaims.includes(c))) return { ok: false, code: 'UNSUPPORTED_CLAIM' };
+  // it must be about the observations: a stock sentence that shares almost no words with them is refused
+  const O = wordSet(out), I = wordSet(ctx.input); let shared = 0; O.forEach(w => { if (w.length >= 4 && near(w, I)) shared++; });
+  if (shared < 3) return { ok: false, code: 'TOO_DIFFERENT' };
+  const notes = [];
+  if (typeof o.notes === 'string' && o.notes.trim()) notes.push(o.notes.trim().slice(0, 300));
+  if (inClaims.length) notes.push('The teacher\'s remarks mention a developmental or health concern. Please check the wording carefully before it goes to parents.');
+  const M = /\b(he|his|him|himself|boy)\b/i, F = /\b(she|her|hers|herself|girl)\b/i;
+  if (ctx.gender === 'Male' || ctx.gender === 'Female') {
+    if ((ctx.gender === 'Male' ? F : M).test(out)) notes.push('This pupil is recorded as ' + (ctx.gender === 'Male' ? 'a boy' : 'a girl') + ', but the remark uses ' + (ctx.gender === 'Male' ? 'she/her' : 'he/his') + '. Please check the pronouns.');
+  } else if (M.test(out) || F.test(out)) notes.push('No gender is recorded for this pupil, but the remark uses he/she. Please check, or record the gender on the Pupils tab.');
+  const inPraise = matchesOf(PRAISE, ctx.input), newPraise = matchesOf(PRAISE, out).filter(w => !inPraise.includes(w));
+  if (newPraise.length) notes.push('The AI used stronger words than the teacher (' + newPraise.join(', ') + '). Please check they are fair.');
+  return { ok: true, edited: out, notes: notes.join(' ').slice(0, 390) };
+}
+
+module.exports = { MIN_CHARS, maxChars, MAX_OUT, levelGroup, cleanInput, findPersonalData, deidentify, restoreName, validateOutput, validateGenerated, sameText, looksFinished, useName };

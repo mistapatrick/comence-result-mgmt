@@ -41,6 +41,7 @@ w.eval(LIB); w.eval(APP + ';window.__x=c=>eval(c)');   // __x runs code inside t
   A('one request per typed remark, empty remarks skipped, one at a time', asked.length === 3 && asked.every(b => b.mode === 'polish' && b.field === 'subject' && b.subject_id === 'SUB') && !asked.some(b => b.pupil_id === 'p3'));
   A('summary counts what is ready and what failed', /2 suggestions are ready to check; 1 remark could not be done/.test(bar()));
   A('each failed remark shows its own reason; ready ones show Accept / Edit / Reject', /could not edit this remark safely/.test(doc.querySelectorAll('.ai')[1].textContent) && /Accept/.test(doc.querySelectorAll('.ai')[0].textContent));
+  A('a ready suggestion offers Accept, Continue editing, Polish again and Reject', ['Accept', 'Continue editing', 'Polish again', 'Reject'].every(x => doc.querySelectorAll('.ai')[0].textContent.includes(x)));
   A('nothing in the remark boxes changed before the teacher accepts', doc.querySelector('[data-p="p1"]').value === 'she play nice with her frends');
   A('the bar now offers "Accept all 2 suggestions"', /Accept all 2 suggestions/.test(bar()));
   // the teacher changes p4 by hand before accepting: that one must not be overwritten
@@ -55,5 +56,12 @@ w.eval(LIB); w.eval(APP + ';window.__x=c=>eval(c)');   // __x runs code inside t
   A('a second run only retries the failed remark: waiting and accepted ones are skipped', asked.length === 1 && asked[0].pupil_id === 'p2');
   w.__x(`T.d.sub={status:'submitted'};aiBatchPaint()`);
   A('a submitted (locked) class shows no whole-class bar', !/Polish all/.test(bar()));
+  // Polish again: asks once more and records the first suggestion as not used
+  w.__x(`T.d.sub={status:'draft'};T.ai['p2|subject|SUB']={status:'ready',mode:'polish',orig:'x',sug:'y',edit:'y',id:'old-1'}`); asked.length = 0; decided.length = 0;
+  await w.__x(`ACT.aigo({dataset:{p:'p4',f:'subject',s:'SUB',m:'polish'}})`); await w.__x(`ACT.aigo({dataset:{p:'p2',f:'subject',s:'SUB',m:'polish'}})`); await sleep(300);
+  A('Polish again asks the AI once more and marks the earlier suggestion as rejected', asked.length === 2 && decided.some(d => /old-1/.test(d.url) && d.body.status === 'rejected'));
+  // the editor's status cannot be fetched: say so rather than showing nothing
+  w.__x(`AI.st=false;AI.why='the server did not answer';document.querySelectorAll('.ai').forEach(aiPaint)`);
+  A('when the AI editor cannot be reached, each remark says so instead of showing nothing', /AI editor is unavailable right now \(the server did not answer\)/.test(doc.querySelector('.ai').textContent));
   console.log(ok ? 'ALL_PASS (' + n + ' checks)' : 'SOME_FAIL'); process.exit(ok ? 0 : 1);
 })();
