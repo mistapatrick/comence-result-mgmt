@@ -320,3 +320,49 @@ Checks: `node tests/pupils.test.js`, `node tests/ai-unit.test.js`, `node tests/a
 
 **Install order:** in the Supabase SQL Editor run `update-9-activity-log.sql` (if not already run), then `update-10…` and `update-11…` (if not already run), then `update-12-parents-readmit-head-ai.sql`. Then deploy. No new Vercel settings are needed.
 Checks: `node tests/admin.test.js`, `tests/ai-endpoint.test.js`, `tests/pupils.test.js`; database: `tests/db-update12.test.sql` after `db-gender.test.sql`.
+
+## Phones (most teachers use the portal on a phone)
+
+Screens 720px wide or less (phones, small tablets) get their own layout. Computers look exactly as before.
+
+- **Slim top bar**: the school logo and "Comence Results Portal", with a **☰** menu for Change password and Log out.
+- **Steps and admin tabs** sit in one row you swipe sideways; the row stays at the top while you scroll, and the current step is always in view.
+- **Subjects taken**: one subject at a time. Pick a subject (or tap its chip), then tick pupils in a single column; the whole row is the tick box. Chips show how many pupils took each subject, and **Tick every subject for every pupil** does the whole class at once.
+- **Scores**: a compact table with every column on screen and the names pinned on the left. The number keypad opens, and **Next** on the keypad goes CA → Exam → next pupil. Chips show how many pupils are complete in each subject. "Saved ✓" floats at the bottom of the screen and fades.
+- **Nursery subject remarks**: full-width subject picker, chips showing how many remarks are written per subject, and the AI buttons side by side.
+- **Lists** (pupils, accounts, terms, activity log, check & submit, and the rest) show one card per row, each value with its label.
+- **Parents**: the parents' form comes first on the login page. Reports open in **Phone view** (readable text, one card per subject); **Printed page** shows the A4 page. Printing always uses the A4 layout.
+- **Swipeable rows show arrows**: a **‹** or **›** appears on any side of the steps row (and the subject chips) that has more to see; tap it or swipe. The first time on a phone, the steps row also nudges once to show it moves.
+- **One pupil at a time** (Subject remarks and General remarks, Nursery and Primary): a large box for one pupil, **‹ Previous** / **Next ›**, a pupil picker marked ✓ (done) or ○ (not yet), "Pupil 3 of 12 · 5 written", and **Next not done**. Typing is saved as you go, so moving on never loses anything. **Whole list** shows every pupil as before. The whole-class AI box folds under **✨ Whole class with AI**, and the AI note shows once at the top instead of under every pupil.
+- A phone held sideways keeps the computer layout with a slimmer top bar.
+
+Check with `node tests/phone.test.js`.
+
+## Saving as you type on a weak connection
+
+Every box (scores, subject remarks, general remarks, the proprietress's remark, parent email) saves itself a moment after typing stops.
+- If a save does not get through (weak or no internet, or an expired sign-in), the page is **not** redrawn and does not jump to the top. The typing stays in the box, an amber note says "No internet: not saved yet…", and the save is tried again automatically (after 2, 4, 8, 15, 30, then every 60 seconds) and at once when the phone reconnects. The latest text is what gets saved.
+- A save the database refuses (for example, the class was submitted meanwhile) is shown in red with what to do, and is not retried for ever.
+- Closing the page, or logging out, with typing not yet saved asks first.
+- Scores and remarks are saved under the subject and term they were typed for, even if the teacher switches subject straight away.
+- On phones the note is a slim banner at the top of the screen; on computers it shows beside the subject picker or at the bottom right.
+
+Check with `node tests/saving.test.js`.
+
+## Security and repeat-safety (update 13)
+
+**Security (audited 19 Dec 2026)**
+- Every table has row-level security. The public (not logged in) can call only `parent_report`; it has no table access. All privileged database functions use a fixed `search_path`, and none builds SQL from text, so typed text cannot become a database command.
+- A stranger who creates their own login is stored as an inactive teacher: they can read only their own login record and every change is refused (tested).
+- Everything from the database is escaped before it is put on the page (names, remarks, messages, notes), so typed `<script>` or HTML shows as plain text. Signature images must be real JPEG images. The page refuses to start if the secret service key is ever put in `config.js`.
+- The two server functions check the sign-in on every request, accept POST from the portal's own pages only, and keep the secret key on the server. Security headers: Content-Security-Policy, HSTS, no framing, no sniffing, no referrer.
+- Parent PINs: 5 wrong PINs pause the report for 15 minutes, and one device is limited to 20 tries per 15 minutes; failures are in the activity log.
+
+**Repeat-safety on weak connections**
+- **Add pupils** (teacher and admin) sends a one-time request number. If the same request arrives again (double tap, or the phone retrying after the reply was lost), the pupils are added only once. Two copies arriving at the same moment are handled one after the other. Needs `update-13-idempotency.sql`; without it, adding still works as before.
+- **Buttons** cannot start their action again while it is still running (Issue PIN, Submit, Re-admit, Add …).
+- **Subjects and ready-made remarks** cannot be added twice (the app checks, and the database refuses copies).
+- **Typing saves** for one box go one at a time, so an older save can never arrive after, and overwrite, a newer one.
+- Saving scores, remarks, ticks, gender, roster changes and signatures was already safe to repeat (the same save twice gives the same result).
+
+Checks: `node tests/idempotency.test.js`, and `tests/db-update13.test.sql` (in `tests/run-db-tests.sh`).

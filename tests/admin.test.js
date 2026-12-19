@@ -135,5 +135,18 @@ const panel = (e, p) => [...e.doc.querySelectorAll('.ai')].find(x => x.dataset.p
   A('READMIT: only the pupil who can be re-admitted is sent, with the class, term and "admit straight away"', rc && JSON.stringify(rc.args) === JSON.stringify({ p_adm: ['CNP/24/0009'], p_class: 'cn', p_session: 's1', p_admit: true }));
   A('READMIT: the admin is told it worked', /1 pupil re-admitted into Nursery 1A\./.test(e.app.textContent));
 
+  // ---------- repeat-safe admin actions ----------
+  e = await admin('subjects'); e.t.D.allsub = e.t.D.allsub && e.t.D.allsub.length ? e.t.D.allsub : [{ id: 'sl', section: 'Nursery', name: 'Literacy', sort: 1, active: true }]; e.t.render();
+  e.calls.length = 0;
+  const ns = e.doc.getElementById('nsNursery'); if (ns) { ns.value = '  literacy '; await e.t.ACT.addsub({ dataset: { sec: 'Nursery' } }).catch(() => {}); }
+  A('REPEAT: adding a subject that already exists (any capitals/spaces) is stopped with a clear message', !!ns && !e.calls.some(c => c.t === 'subjects' && c.op === 'insert') && /already a Nursery subject/.test(e.app.textContent));
+  e = await admin('bank'); e.calls.length = 0;
+  const nb = e.doc.getElementById('nbproprietress'); if (nb) { nb.value = 'he/she is a joy to have in school.'; await e.t.ACT.addbank({ dataset: { k: 'proprietress' } }).catch(() => {}); }
+  A('REPEAT: adding a ready-made remark that is already in the bank is stopped', !!nb && !e.calls.some(c => c.t === 'remark_bank' && c.op === 'insert') && /already in the bank/.test(e.app.textContent));
+  e = await admin('reports'); e.calls.length = 0;
+  e.db.rpc = { issue_pin: () => 'ABCD2345' };
+  const pb = btn(e, 'pin'); if (pb) { pb.disabled = false; pb.click(); pb.click(); pb.click(); await sleep(80); }
+  A('DOUBLE TAP: tapping "Issue PIN" three times issues ONE PIN', !!pb && e.calls.filter(c => c.t === 'rpc:issue_pin').length === 1);
+
   console.log(ok ? 'ALL_PASS (' + n + ' checks)' : 'SOME_FAIL'); process.exit(ok ? 0 : 1);
 })().catch(err => { console.log('FAIL crashed: ' + (err && err.stack)); process.exit(1); });

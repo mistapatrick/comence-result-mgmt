@@ -154,10 +154,10 @@ function terminalHTML(r){
  return`<div class="rc">${headBlock(r,'TERMINAL REPORT CARD')}
  <div class="meta"><div><b>Name:</b> ${esc(r.name)}${r.gender?` <span class="gd"><b>Gender:</b> ${esc(r.gender)}</span>`:''}</div><div><b>Admission No:</b> ${esc(r.admission_no)}</div><div><b>Class:</b> ${esc(r.class)}</div>
  <div><b>Position:</b> <span class="pos">${r.position?ord(r.position)+' of '+r.class_size:'–'}</span></div><div><b>Age:</b> ${esc(r.age)}</div><div><b>Average age of class:</b> ${esc(r.class_avg_age)}</div></div>
- <table><colgroup><col style="width:38%"><col style="width:11%"><col style="width:12%"><col style="width:14%"><col style="width:15%"><col style="width:10%"></colgroup>
+ <table class="subj"><colgroup><col style="width:38%"><col style="width:11%"><col style="width:12%"><col style="width:14%"><col style="width:15%"><col style="width:10%"></colgroup>
  <tr><th>Subject</th><th class="n">CA (40)</th><th class="n">Exam (60)</th><th class="n">Total (100)</th><th class="n">Class avg</th><th>Grade</th></tr>
- ${r.rows.map(x=>`<tr><td>${esc(x.subject)}</td><td class="n">${f3(x.ca)}</td><td class="n">${f3(x.exam)}</td><td class="n">${f3(x.total)}</td><td class="n">${f3(x.class_avg)}</td><td>${esc(x.grade)}</td></tr>`).join('')}
- <tr><th colspan="3">Grand total (out of ${r.rows.length*100})</th><th class="n">${f3(r.grand_total)}</th><th></th><th>${esc(r.average_grade)}</th></tr></table>
+ ${r.rows.map(x=>`<tr><td class="sn">${esc(x.subject)}</td><td class="n" data-l="CA">${f3(x.ca)}</td><td class="n" data-l="Exam">${f3(x.exam)}</td><td class="n" data-l="Total">${f3(x.total)}</td><td class="n" data-l="Class avg">${f3(x.class_avg)}</td><td data-l="Grade">${esc(x.grade)}</td></tr>`).join('')}
+ <tr class="gt"><th colspan="3">Grand total (out of ${r.rows.length*100})</th><th class="n">${f3(r.grand_total)}</th><th></th><th>${esc(r.average_grade)}</th></tr></table>
  <p>Pupil’s average: <b>${f3(r.average)}</b> · Class average: <b>${f3(r.class_average)}</b></p>
  <p class="keyline">Key: A 90–100, B+ 70–89, B 60–69, C 50–59, D 40–49, E 0–39</p>
  ${r.days_open?`<p>Attendance: <b>${esc(r.days_present||0)}</b> of <b>${esc(r.days_open)}</b> days</p>`:''}
@@ -169,7 +169,7 @@ function progressHTML(r){
  return`<div class="rc prog">${headBlock(r,'PROGRESS REPORT')}
  <div class="meta"><div><b>Name:</b> ${esc(r.name)}${r.gender?` <span class="gd"><b>Gender:</b> ${esc(r.gender)}</span>`:''}</div><div><b>Age:</b> ${esc(r.age)}</div><div><b>Class:</b> ${esc(r.class)}</div><div><b>Average age of class:</b> ${esc(r.class_avg_age)}</div>
  <div><b>Weight:</b> ${esc(r.weight||'')}</div><div><b>Height:</b> ${esc(r.height||'')}</div><div><b>Report for term ending:</b> ${fdate(r.term_end_date)}</div><div><b>Next term begins:</b> ${fdate(r.resume_date)}</div></div>
- <table><colgroup><col style="width:30%"><col></colgroup><tr><th>Subjects</th><th>Remarks</th></tr>${r.progress.map(x=>`<tr><td>${esc(x.subject)}</td><td>${esc(x.remark)}</td></tr>`).join('')}</table>
+ <table class="subj"><colgroup><col style="width:30%"><col></colgroup><tr><th>Subjects</th><th>Remarks</th></tr>${r.progress.map(x=>`<tr><td class="sn">${esc(x.subject)}</td><td>${esc(x.remark)}</td></tr>`).join('')}</table>
  ${r.days_open?`<p><b>Attendance:</b> ${esc(r.days_present||0)} of ${esc(r.days_open)} days</p>`:''}
  <p><b>Appearance:</b> ${esc(r.appearance||'')}</p><p><b>General remarks:</b> ${esc(r.teacher_remark)}</p><p><b>Proprietress’s remark:</b> ${esc(r.head_remark)}</p>
  <p><b>Fees outstanding:</b> ${naira(r.fees_outstanding)}</p>${sigBlock(r)}</div>`;
@@ -185,7 +185,7 @@ const hero=()=>`<div class="hero"><img src="logo.png" alt="Comence logo"><h1>${e
 function vLogin(){return hero()+`<p style="text-align:center;font-weight:600;margin:0 0 12px">Please use the section that applies to you</p><div class="auth"><section class="panel stf"><div class="ph">🔐 Staff and Admin login</div><div class="pb"><p>For class teachers and the school admin only.</p>
 <label for="e">Email</label><input id="e" type="email" autocomplete="username"><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password">
 <p><button class="p" data-act="login">Log in</button></p><p class="mu">Forgot your password? Contact admin to reset it.</p></div></section><div class="or"><span>or</span></div>${parentPanel()}</div>`}
-function vReport(){const par=S.from==='parent';return`<div class="noprint">${par?`<div class="card pnav"><p><b>Finished with this report?</b></p><p><button class="p g" data-act="pnext">← Check another child</button> <button data-act="pexit">Exit</button> <button class="p" data-act="print">Print or save as PDF</button></p><p class="mu">“Check another child” takes you back to enter another admission number and PIN. “Exit” closes the report. Either way the report is cleared from this screen.</p></div>`:`<p><button data-act="back">Back</button> <button class="p" data-act="print">Print or save as PDF</button></p>`}<p class="mu">To print: choose paper size A4, margins Default, and turn off “Headers and footers”. Each report fits on one page.</p>${S.exp?`<p class="mu">Please download or print this report before ${new Date(S.exp).toLocaleDateString('en-GB')}. After that it can no longer be opened.</p>`:''}</div>${S.reps.map(reportHTML).join('')}`}
+function vReport(){const par=S.from==='parent';return`<div class="noprint">${par?`<div class="card pnav"><p><b>Finished with this report?</b></p><p><button class="p g" data-act="pnext">← Check another child</button> <button data-act="pexit">Exit</button> <button class="p" data-act="print">Print or save as PDF</button></p><p class="mu">“Check another child” takes you back to enter another admission number and PIN. “Exit” closes the report. Either way the report is cleared from this screen.</p></div>`:`<p><button data-act="back">Back</button> <button class="p" data-act="print">Print or save as PDF</button></p>`}${narrow()?`<div class="bar-btns view" role="group" aria-label="How to show the report"><span class="mu">Show as:</span> <button class="chip ${S.paper?'':'on'}" data-act="rview" data-v="phone" aria-pressed="${!S.paper}">Phone view</button><button class="chip ${S.paper?'on':''}" data-act="rview" data-v="paper" aria-pressed="${!!S.paper}">Printed page</button></div>`:''}<p class="mu">To print: choose paper size A4, margins Default, and turn off “Headers and footers”. Each report fits on one page${narrow()?', whichever view you are using':''}.</p>${S.exp?`<p class="mu">Please download or print this report before ${new Date(S.exp).toLocaleDateString('en-GB')}. After that it can no longer be opened.</p>`:''}</div><div class="reps ${narrow()&&!S.paper?'phone':''}">${S.reps.map(reportHTML).join('')}</div>`}
 
 /* teacher */
 function locked(){return T.d&&T.d.sub&&T.d.sub.status!=='draft'}
@@ -215,31 +215,63 @@ function tPupils(){if(needSetup())return needSetup();const d=T.d,L=locked(),se=D
  <p class="mu">Date of birth is needed for each pupil’s age on the report. “Remove” takes a pupil out of this term’s class list only.</p>
  <p class="mu">Use <b>Correct name</b> only to fix a spelling mistake. The admission number, scores and the parent’s PIN stay the same, and the corrected name shows on all of this pupil’s reports, including earlier terms. If this is a different child, use Remove and add the right pupil.</p></div>`}
 function tSubjects(){if(needSetup())return needSetup();const d=T.d,L=locked();
+ if(narrow())return tSubjectsPhone();
  return`<div class="card"><h2>Subjects each pupil took</h2><p class="mu">Tick the subjects every pupil offered this term. Scores can only be entered for ticked subjects.</p>
- <div class="scroll"><table><tr><th>Pupil</th>${d.subjects.map(s=>`<th style="min-width:90px;font-size:13px">${esc(s.name)}<br><button data-act="allsub" data-s="${s.id}" ${L?'disabled':''} style="min-height:30px;font-size:12px">All</button></th>`).join('')}</tr>
+ <div class="scroll"><table class="grid"><tr><th>Pupil</th>${d.subjects.map(s=>`<th style="min-width:90px;font-size:13px">${esc(s.name)}<br><button data-act="allsub" data-s="${s.id}" ${L?'disabled':''} style="min-height:30px;font-size:12px">All</button></th>`).join('')}</tr>
  ${d.pupils.map(p=>`<tr><td>${esc(p.full_name)}</td>${d.subjects.map(s=>`<td><input type="checkbox" data-ch="enrol" data-p="${p.id}" data-s="${s.id}" ${d.E[p.id+'|'+s.id]?'checked':''} ${L?'disabled':''} aria-label="${esc(p.full_name)} ${esc(s.name)}"></td>`).join('')}</tr>`).join('')}</table></div></div>`}
+// phones: one subject at a time, pupils in a single column; the whole row is the tick box
+function tSubjectsPhone(){const d=T.d,L=locked();if(!d.subjects.length)return'<div class="card"><p class="mu">No subjects have been set up for this section yet. Ask the admin.</p></div>';
+ if(!d.subjects.some(x=>x.id===T.subj))T.subj=d.subjects[0].id;const sj=d.subjects.find(x=>x.id===T.subj),n=p=>d.E[p.id+'|'+T.subj];
+ const cnt=x=>d.pupils.filter(p=>d.E[p.id+'|'+x.id]).length,tot=d.pupils.length,missing=d.subjects.reduce((a,x)=>a+tot-cnt(x),0);
+ return`<div class="card"><h2>Subjects each pupil took</h2><p class="mu">Choose a subject, then tick the pupils who took it. Scores and remarks can only be entered for ticked subjects.</p>
+ <label for="sjp">Subject</label><select id="sjp" data-ch="subj">${opts(d.subjects.map(x=>({v:x.id,t:x.name+' ('+cnt(x)+' of '+tot+')'})),T.subj)}</select>
+ <div class="chips" role="list" aria-label="Subjects ticked so far">${d.subjects.map(x=>`<button class="chip ${x.id===T.subj?'on':''} ${cnt(x)===tot&&tot?'full':''}" data-act="pickSubj" data-s="${x.id}" role="listitem">${esc(x.name)} <b>${cnt(x)}/${tot}</b></button>`).join('')}</div>
+ <div class="bar-btns"><button data-act="allsub" data-s="${T.subj}" ${L||cnt(sj)===tot?'disabled':''}>Tick all pupils for ${esc(sj.name)}</button>${missing?`<button class="p" data-act="allsubs" ${L?'disabled':''}>Tick every subject for every pupil</button>`:''}</div>
+ ${d.pupils.length?`<ul class="ticks">${d.pupils.map(p=>`<li><label><input type="checkbox" data-ch="enrol" data-p="${p.id}" data-s="${T.subj}" ${n(p)?'checked':''} ${L?'disabled':''}><span>${esc(p.full_name)}</span></label></li>`).join('')}</ul>`:'<p class="mu">No pupils in this class yet (step 2).</p>'}
+ ${L?'<p class="no">Locked: results submitted.</p>':''}</div>`}
+// phones: one tap to switch subject, with how far each subject has got (e.g. "Literacy 5/12")
+function subjChips(done,of,word){const d=T.d;return`<div class="chips" role="list" aria-label="Subjects (${word})">${d.subjects.map(x=>{const a=done(x),b=of(x);return`<button class="chip ${x.id===T.subj?'on':''} ${b&&a===b?'full':''}" data-act="pickSubj" data-s="${x.id}" role="listitem" aria-label="${esc(x.name)}: ${a} of ${b} ${word}">${esc(x.name)} <b>${a}/${b}</b></button>`}).join('')}</div>`}
 function tScores(){if(needSetup())return needSetup();const d=T.d,L=locked();T.subj=T.subj||(d.subjects[0]||{}).id;
  const ps=d.pupils.filter(p=>d.E[p.id+'|'+T.subj]);
- return`<div class="card"><h2>Score entry</h2><div class="row"><div><label for="sj">Subject</label><select id="sj" data-ch="subj">${opts(d.subjects.map(s=>({v:s.id,t:s.name})),T.subj)}</select></div>
- <div><p class="mu">CA 0–40 · Exam 0–60 · up to 3 decimal places · saves as you type <b id="st"></b>${L?'<br><span class="no">Locked: results submitted.</span>':''}</p></div></div>
- ${ps.length?`<div class="scroll"><table><tr><th>Pupil</th><th>CA /40</th><th>Exam /60</th><th>Total</th><th>Grade</th></tr>${ps.map(p=>{const v=d.Sc[p.id+'|'+T.subj]||{},ok=v.ca!=null&&v.exam!=null;
- return`<tr><td>${esc(p.full_name)}</td><td><input class="sc" type="number" inputmode="decimal" step="0.001" min="0" max="40" data-in="score" data-p="${p.id}" data-f="ca" value="${v.ca==null?'':v.ca}" ${L?'disabled':''} aria-label="CA ${esc(p.full_name)}"></td>
- <td><input class="sc" type="number" inputmode="decimal" step="0.001" min="0" max="60" data-in="score" data-p="${p.id}" data-f="exam" value="${v.exam==null?'':v.exam}" ${L?'disabled':''} aria-label="Exam ${esc(p.full_name)}"></td><td class="tot">${ok?fx(num(v.ca+v.exam)):'–'}</td><td class="gr">${ok?grade(num(v.ca+v.exam)):'–'}</td></tr>`}).join('')}</table></div>`:'<p class="mu">No pupil has this subject ticked yet (step 3).</p>'}</div>`}
+ return`<div class="card"><h2>Score entry</h2><div class="row hdrow"><div><label for="sj">Subject</label><select id="sj" data-ch="subj">${opts(d.subjects.map(s=>({v:s.id,t:s.name})),T.subj)}</select></div>
+ <div><p class="mu">CA 0–40 · Exam 0–60 · up to 3 decimal places<span class="lgtxt"> · saves as you type</span> <b id="st"></b>${L?'<br><span class="no">Locked: results submitted.</span>':''}</p></div></div>
+ ${narrow()?subjChips(x=>d.pupils.filter(p=>{const v=d.Sc[p.id+'|'+x.id];return d.E[p.id+'|'+x.id]&&v&&v.ca!=null&&v.exam!=null}).length,x=>d.pupils.filter(p=>d.E[p.id+'|'+x.id]).length,'complete'):''}
+ ${ps.length?`<div class="scroll"><table class="grid sct"><tr><th>Pupil</th><th>CA /40</th><th>Exam /60</th><th>Total</th><th><span class="lg">Grade</span><span class="sh" aria-hidden="true">Gr.</span></th></tr>${ps.map(p=>{const v=d.Sc[p.id+'|'+T.subj]||{},ok=v.ca!=null&&v.exam!=null;
+ return`<tr><td>${esc(p.full_name)}</td><td><input class="sc" type="number" inputmode="decimal" enterkeyhint="next" step="0.001" min="0" max="40" data-in="score" data-p="${p.id}" data-f="ca" value="${v.ca==null?'':v.ca}" ${L?'disabled':''} aria-label="CA ${esc(p.full_name)}"></td>
+ <td><input class="sc" type="number" inputmode="decimal" enterkeyhint="next" step="0.001" min="0" max="60" data-in="score" data-p="${p.id}" data-f="exam" value="${v.exam==null?'':v.exam}" ${L?'disabled':''} aria-label="Exam ${esc(p.full_name)}"></td><td class="tot">${ok?fx(num(v.ca+v.exam)):'–'}</td><td class="gr">${ok?grade(num(v.ca+v.exam)):'–'}</td></tr>`}).join('')}</table></div>`:'<p class="mu">No pupil has this subject ticked yet (step 3).</p>'}</div>`}
+/* ---------- phones: one pupil at a time (Subject remarks, General remarks) ---------- */
+// T.one: true = one pupil at a time (default on phones), false = the full list. T.cur: the pupil on screen.
+// after moving to another pupil, bring the pupil's box into view (under the sticky steps)
+function oneTop(){const el=document.querySelector('.onenav.top');if(el)window.scrollTo(0,Math.max(0,el.getBoundingClientRect().top+window.scrollY-70))}
+const oneMode=()=>narrow()&&T.one!==false;
+function onePick(list,done){if(!list.length)return null;if(!list.some(p=>p.id===T.cur)){const f=list.find(p=>!done(p))||list[0];T.cur=f.id}return list.find(p=>p.id===T.cur)}
+function viewSwitch(){return narrow()?`<div class="bar-btns view" role="group" aria-label="How to show the pupils"><span class="mu">Show:</span> <button class="chip ${oneMode()?'on':''}" data-act="oneview" data-v="1" aria-pressed="${oneMode()}">One pupil at a time</button><button class="chip ${oneMode()?'':'on'}" data-act="oneview" data-v="0" aria-pressed="${!oneMode()}">Whole list</button></div>`:''}
+// the pupil picker with Previous / Next, and how far the class has got
+function oneNav(list,done,word,where){const i=list.findIndex(p=>p.id===T.cur),n=list.filter(done).length,nextGap=list.slice(i+1).concat(list.slice(0,i)).find(p=>!done(p));
+ return`<div class="onenav ${where}">${where==='top'?`<p class="mu onecount"><b>Pupil ${i+1} of ${list.length}</b> · ${n} of ${list.length} ${word}</p>`:''}
+ <div class="onebtns"><button data-act="onemove" data-d="-1" ${i<=0?'disabled':''} aria-label="Previous pupil">‹ Previous</button>
+ ${where==='top'?`<select data-ch="onejump" aria-label="Choose a pupil">${list.map((p,k)=>`<option value="${p.id}" ${p.id===T.cur?'selected':''}>${done(p)?'✓':'○'} ${k+1}. ${esc(p.full_name)}</option>`).join('')}</select>`:(nextGap?`<button data-act="onejumpto" data-p="${nextGap.id}" title="Go to ${esc(nextGap.full_name)}">Next not done</button>`:'<span class="ok">All done ✓</span>')}
+ <button class="p" data-act="onemove" data-d="1" ${i>=list.length-1?'disabled':''} aria-label="Next pupil">Next ›</button></div></div>`}
+// on phones the whole-class AI box folds away
+const aiFold=(html,f)=>narrow()&&html?`<details class="wc" ${T.aib&&T.aib.f===f&&(T.aib.running||T.aib.msg)?'open':''}><summary>✨ Whole class with AI</summary>${html}</details>`:html;
 function tProg(){if(needSetup())return needSetup();const d=T.d,L=locked();T.subj=T.subj||(d.subjects[0]||{}).id;
  const ps=d.pupils.filter(p=>d.E[p.id+'|'+T.subj]);
- return`<div class="card"><h2>Subject remarks (progress report)</h2><div class="row"><div><label for="sj">Subject</label><select id="sj" data-ch="subj">${opts(d.subjects.map(s=>({v:s.id,t:s.name})),T.subj)}</select></div>
- <div><p class="mu">Type your own observation for each pupil. The British English check under each box helps with spelling and grammar. <b id="st"></b>${L?'<br><span class="no">Locked: results submitted.</span>':''}</p></div></div>
- ${sectionOf(d.level)==='Nursery'&&ps.length?aiBatchBar('subject'):''}${ps.length?ps.map(p=>`<div class="pup"><b>${esc(p.full_name)}</b><textarea rows="2" data-in="prog" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" ${L?'disabled':''} aria-label="Remark for ${esc(p.full_name)}">${esc(d.PR[p.id+'|'+T.subj]||'')}</textarea><div class="chk"></div>${aiBlock(p.id,'subject',T.subj)}</div>`).join(''):'<p class="mu">No pupil has this subject ticked yet (step 3).</p>'}</div>`}
+ return`<div class="card"><h2>Subject remarks (progress report)</h2><div class="row hdrow"><div><label for="sj">Subject</label><select id="sj" data-ch="subj">${opts(d.subjects.map(s=>({v:s.id,t:s.name})),T.subj)}</select></div>
+ <div><p class="mu"><span class="lgtxt">Type your own observation for each pupil. The British English check under each box helps with spelling and grammar. </span><b id="st"></b>${L?'<br><span class="no">Locked: results submitted.</span>':''}</p></div></div>
+ ${narrow()?subjChips(x=>d.pupils.filter(p=>d.E[p.id+'|'+x.id]&&(d.PR[p.id+'|'+x.id]||'').trim()).length,x=>d.pupils.filter(p=>d.E[p.id+'|'+x.id]).length,'written'):''}${sectionOf(d.level)==='Nursery'&&ps.length?aiFold(aiBatchBar('subject'),'subject'):''}${ps.length?viewSwitch():''}${narrow()&&ps.length&&sectionOf(d.level)==='Nursery'?'<p class="mu aitop">The AI only tidies your words; you decide what is used. No phone numbers or other people’s names.</p>':''}
+ ${!ps.length?'<p class="mu">No pupil has this subject ticked yet (step 3).</p>':(()=>{const done=p=>!!(d.PR[p.id+'|'+T.subj]||'').trim(),box=(p,rows)=>`<div class="pup"><b>${esc(p.full_name)}</b><textarea rows="${rows}" data-in="prog" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" ${L?'disabled':''} aria-label="Remark for ${esc(p.full_name)}">${esc(d.PR[p.id+'|'+T.subj]||'')}</textarea><div class="chk"></div>${aiBlock(p.id,'subject',T.subj)}</div>`;
+  if(!oneMode())return ps.map(p=>box(p,2)).join('');const p=onePick(ps,done);return oneNav(ps,done,'written','top')+`<div class="one">${box(p,5)}</div>`+oneNav(ps,done,'written','bottom')})()}</div>`}
 function tRemarks(){if(needSetup())return needSetup();const d=T.d,L=locked(),nur=sectionOf(d.level)==='Nursery';
  const att=(r)=>`<div class="row"><div><label>Days present (optional)</label><input type="number" min="0" data-in="rem" data-p="${r.p}" data-f="days_present" value="${r.v.days_present==null?'':r.v.days_present}" ${L?'disabled':''}></div>
  <div><label>Days school opened (optional)</label><input type="number" min="0" data-in="rem" data-p="${r.p}" data-f="days_open" value="${r.v.days_open==null?'':r.v.days_open}" ${L?'disabled':''}></div></div>`;
  return`<div class="card"><h2>${nur?'General remarks':'Class teacher’s remarks'}</h2><p class="mu">${nur?'General remarks are compulsory. Appearance, weight, height and attendance are optional.':'Remarks are compulsory. Attendance and behaviour are optional.'} The proprietress’s remark, fees and signature are added by the admin.</p>
- ${nur?aiBatchBar('general'):''}${L||nur?'':'<p><button data-act="suggest" data-kind="teacher">Suggest remarks for pupils without one</button> <span class="mu">based on each pupil’s average; you can edit any remark.</span></p>'}
- ${d.pupils.map(p=>{const r=d.R[p.id]||{},b=r.behaviour||{};return`<div class="pup"><b>${esc(p.full_name)}</b>
- <label>${nur?'General remarks':'Class teacher’s remark'}</label>${nur?'':`<select data-ch="pick" data-kind="teacher" ${L?'disabled':''}>${bankOpts('teacher',avgOf(d,p),false)}</select>`}<textarea rows="2" data-in="rem" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" data-f="teacher_remark" ${L?'disabled':''} style="margin-top:6px">${esc(r.teacher_remark)}</textarea><div class="chk"></div>${nur?aiBlock(p.id,'general',''):''}
+ ${nur?aiFold(aiBatchBar('general'),'general'):''}${L||nur?'':'<p><button data-act="suggest" data-kind="teacher">Suggest remarks for pupils without one</button> <span class="mu">based on each pupil’s average; you can edit any remark.</span></p>'}
+ ${d.pupils.length?viewSwitch():''}${narrow()&&nur&&d.pupils.length?'<p class="mu aitop">The AI only tidies your words; you decide what is used. No phone numbers or other people’s names.</p>':''}
+ ${(()=>{const done=p=>!!((d.R[p.id]||{}).teacher_remark||'').trim(),list=oneMode()?[onePick(d.pupils,done)].filter(Boolean):d.pupils;return(oneMode()&&list.length?oneNav(d.pupils,done,'with a remark','top'):'')+(oneMode()?'<div class="one">':'')})()}${(oneMode()?[onePick(d.pupils,p=>!!((d.R[p.id]||{}).teacher_remark||'').trim())].filter(Boolean):d.pupils).map(p=>{const r=d.R[p.id]||{},b=r.behaviour||{};return`<div class="pup"><b>${esc(p.full_name)}</b>
+ <label>${nur?'General remarks':'Class teacher’s remark'}</label>${nur?'':`<select data-ch="pick" data-kind="teacher" ${L?'disabled':''}>${bankOpts('teacher',avgOf(d,p),false)}</select>`}<textarea rows="${oneMode()?5:2}" data-in="rem" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" data-f="teacher_remark" ${L?'disabled':''} style="margin-top:6px">${esc(r.teacher_remark)}</textarea><div class="chk"></div>${nur?aiBlock(p.id,'general',''):''}
  ${nur?`<div class="row"><div><label>Appearance (optional)</label><input data-in="rem" data-p="${p.id}" data-f="appearance" value="${esc(r.appearance)}" ${L?'disabled':''}></div><div><label>Weight, e.g. 15 kg (optional)</label><input data-in="rem" data-p="${p.id}" data-f="weight" value="${esc(r.weight)}" ${L?'disabled':''}></div><div><label>Height, e.g. 98 cm (optional)</label><input data-in="rem" data-p="${p.id}" data-f="height" value="${esc(r.height)}" ${L?'disabled':''}></div></div>`:''}
  ${att({p:p.id,v:r})}
- ${nur?'':`<div class="row">${BEH.map(k=>`<div><label>${k} (optional)</label><select data-ch="beh" data-p="${p.id}" data-k="${k}" ${L?'disabled':''}>${opts(RATE.map(x=>({v:x,t:x||'–'})),b[k]||'')}</select></div>`).join('')}</div>`}</div>`}).join('')}</div>`}
+ ${nur?'':`<div class="row">${BEH.map(k=>`<div><label>${k} (optional)</label><select data-ch="beh" data-p="${p.id}" data-k="${k}" ${L?'disabled':''}>${opts(RATE.map(x=>({v:x,t:x||'–'})),b[k]||'')}</select></div>`).join('')}</div>`}</div>`}).join('')}${oneMode()&&d.pupils.length?'</div>'+oneNav(d.pupils,p=>!!((d.R[p.id]||{}).teacher_remark||'').trim(),'with a remark','bottom'):''}</div>`}
 function summaryHTML(d){
  const nur=sectionOf(d.level)==='Nursery',sj=d.subjects;if(!d.pupils.length)return'<p class="mu">No pupils added yet.</p>';
  const avgs={};d.pupils.forEach(p=>avgs[p.id]=avgOf(d,p));const vals=Object.values(avgs).filter(v=>v!=null);
@@ -528,18 +560,44 @@ function aBank(){const bands=['','A','B+','B','C','D','E'].map(x=>({v:x,t:x||'An
  <div class="row"><div><label>Add a remark</label><input id="nb${k}"></div><div><label>Best for</label><select id="nbb${k}">${opts(bands,'')}</select></div><div><button class="p" data-act="addbank" data-k="${k}">Add remark</button></div></div></div>`).join('')+'<p class="mu">For Primary classes, teachers and the proprietress are offered only the remarks that match the pupil’s <b>Grand total grade</b> (the grade in the last row of the report card’s Grade column). Remarks marked “Any grade” are offered for Nursery progress reports. <b>Names and he/she are filled in automatically</b> when a remark is chosen for a pupil: write <b>{name}</b>, <b>{he}</b>, <b>{his}</b>, <b>{him}</b> or <b>{himself}</b> (capitalised at the start of a sentence: {He}, {His}), or simply “he/she” or “his/her”; a remark that starts with a verb, such as “Is making steady progress”, becomes “Aisha is making steady progress”. Pupils without a recorded gender get their first name instead of he or she. Make sure each grade has a few remarks. Edits save when you leave the box. Remarks are switched off, not deleted, so old reports are never changed. Pupils’ saved remarks stay as they were written.</p>'}
 function fitReports(){const PH=(297-36)*96/25.4*0.985;
  document.querySelectorAll('.pw').forEach(pw=>{const paper=pw.firstElementChild,rc=paper.querySelector('.rc');if(!rc)return;
+  if(pw.closest('.phone')){paper.style.transform='';pw.style.width='';pw.style.height='';rc.style.setProperty('--fit','1');return}   // phone view: the report flows to fit the screen
   paper.style.transform='none';rc.style.setProperty('--fit','1');const hh=rc.offsetHeight||1;rc.style.setProperty('--fit',String(Math.min(1,PH/hh)));
-  const sc=Math.min(1,(pw.parentElement.clientWidth||paper.offsetWidth)/paper.offsetWidth);
+  const par=pw.parentElement,cs=getComputedStyle(par),avail=(par.clientWidth-parseFloat(cs.paddingLeft||0)-parseFloat(cs.paddingRight||0))||paper.offsetWidth;
+  const sc=Math.min(1,avail/paper.offsetWidth);
   paper.style.transform='scale('+sc+')';pw.style.width=paper.offsetWidth*sc+'px';pw.style.height=paper.offsetHeight*sc+'px'})}
 window.addEventListener('resize',fitReports);
 function render(){
- $('#who').innerHTML=ME?`${esc(ME.full_name)} (${ME.is_super?'super admin':ME.role}) <button data-act="pw">Change password</button> <button data-act="logout">Log out</button>`:'';
+ $('#who').innerHTML=ME?`<span class="wn">${esc(ME.full_name)} (${ME.is_super?'super admin':ME.role})</span> <span class="wb"><button data-act="pw">Change password</button> <button data-act="logout">Log out</button></span><button class="menub" data-act="menu" aria-label="Menu" aria-expanded="false">☰</button>`:'';
+ $('header.top').classList.remove('open');
  const staff=['login','teacher','admin'].includes(S.view)||(S.view==='report'&&S.from==='admin');
  $('#foot').innerHTML=staff?`This portal is powered by ${esc(C.POWERED_BY)}. For technical problems, contact ${esc(C.TECH_SUPPORT)} (staff only).`:`Powered by ${esc(C.POWERED_BY)}`;
  const v={login:vLogin,report:vReport,teacher:vTeacher,admin:vAdmin}[S.view];
  app.innerHTML=(S.msg?`<div class="msg noprint ${S.bad?'bad':''}" role="status">${esc(S.msg)}</div>`:'')+v();
- document.querySelectorAll('[data-chk]').forEach(showChk);fitReports();
+ document.querySelectorAll('[data-chk]').forEach(showChk);fitReports();labelTables();centreTab();stripArrows();
 }
+/* ---------- phones ---------- */
+// Below 720px wide, ordinary tables show one card per row; each cell is labelled with its column heading (CSS shows it).
+// Tables marked "grid" (score entry, subject ticks) keep their columns.
+function labelTables(root){(root||app).querySelectorAll('table:not(.grid)').forEach(t=>{if(t.closest('.rc'))return;t.classList.add('stk');
+ let hs=null;[...t.rows].forEach(r=>{if(r.querySelector('th')&&!r.querySelector('td')){hs=[...r.cells].map(c=>c.textContent.trim());r.classList.add('hd');return}
+  if(hs)[...r.cells].forEach((c,i)=>{if(hs[i]&&!c.dataset.l)c.dataset.l=hs[i]})})})}
+// keep the current step/tab visible in the swipeable strip
+function centreTab(){document.querySelectorAll('nav.tabs,.chips').forEach(nv=>{const on=nv.querySelector('.on');if(on&&nv.scrollWidth>nv.clientWidth)nv.scrollLeft=on.offsetLeft-nv.offsetLeft-(nv.clientWidth-on.offsetWidth)/2})}
+// Swipeable rows (steps, admin tabs, subject chips): a ‹ or › button shows on any side that has more to see.
+// Tapping it moves the row along; the first time on this device the steps row also nudges once to show it moves.
+function stripArrows(){document.querySelectorAll('nav.tabs,.chips').forEach(el=>{
+ let w=el.parentElement;if(!w.classList.contains('stripw')){w=document.createElement('div');w.className='stripw'+(el.matches('nav.tabs')?' navw noprint':'');el.parentNode.insertBefore(w,el);w.appendChild(el);
+  for(const [c,d,t] of [['l',-1,'‹'],['r',1,'›']]){const b=document.createElement('button');b.type='button';b.className='sa '+c;b.textContent=t;b.setAttribute('aria-label',d<0?'Show earlier':'Show more');b.tabIndex=-1;
+   b.addEventListener('click',()=>el.scrollBy({left:d*Math.max(120,el.clientWidth*.7),behavior:'smooth'}));w.appendChild(b)}
+  el.addEventListener('scroll',()=>upd(w,el),{passive:true})}
+ upd(w,el)});
+ const nv=document.querySelector('nav.tabs');let seen=false;try{seen=localStorage.getItem('stripHint')==='1'}catch(e){}
+ if(nv&&!seen&&nv.scrollWidth>nv.clientWidth+8){try{localStorage.setItem('stripHint','1')}catch(e){}const x=nv.scrollLeft;setTimeout(()=>{nv.scrollBy({left:70,behavior:'smooth'});setTimeout(()=>nv.scrollTo({left:x,behavior:'smooth'}),650)},500)}
+ function upd(w,el){const more=el.scrollWidth>el.clientWidth+4;w.classList.toggle('can-l',more&&el.scrollLeft>4);w.classList.toggle('can-r',more&&el.scrollLeft+el.clientWidth<el.scrollWidth-4)}}
+const PHONE=window.matchMedia?window.matchMedia('(max-width:720px)'):{matches:false};
+const narrow=()=>!!PHONE.matches;
+// turning the phone (or resizing) re-draws only the screens that have a separate phone layout
+try{PHONE.addEventListener('change',()=>{if((S.view==='teacher'&&['subjects','scores','prog','remarks'].includes(S.tab))||S.view==='report')render()})}catch(e){}
 
 /* ---------- actions ---------- */
 const val=id=>$('#'+id).value.trim();
@@ -565,7 +623,7 @@ function aiInner(p,f,s){
  if(!AI.st.enabled)return'';
  if(!AI.st.configured)return'<p class="mu">AI editing is not set up yet. You can keep writing your remarks as usual.</p>';
  const key=aiKey(p,f,s),st=T.ai&&T.ai[key],busy=st&&st.status==='loading',dis=(aiLocked(f)||busy)?'disabled':'',at=`data-p="${esc(p)}" data-f="${esc(f)}" data-s="${esc(s||'')}"`;
- const btns=`<div class="bar-btns"><button data-act="aigo" data-m="polish" ${at} ${dis}>Polish remark</button><button data-act="aigo" data-m="rewrite" ${at} ${dis}>Rewrite remark</button></div><p class="mu">The AI only tidies what you wrote. You decide what is used. Do not type phone numbers or other people’s names.</p>`;
+ const btns=`<div class="bar-btns"><button data-act="aigo" data-m="polish" ${at} ${dis}>Polish remark</button><button data-act="aigo" data-m="rewrite" ${at} ${dis}>Rewrite remark</button></div><p class="mu aihint">The AI only tidies what you wrote. You decide what is used. Do not type phone numbers or other people’s names.</p>`;
  if(f==='head')return aiHeadInner(st,btns0(at,dis),at);
  if(!st)return btns;
  if(st.status==='loading')return btns+'<p class="mu" role="status">Working on it… this can take up to 20 seconds. Your own text is unchanged.</p>';
@@ -703,16 +761,33 @@ function parsePupilLines(text){const names=[],dobs=[],genders=[];for(const ln of
 function leaveParent(msg,again){S.reps=[];S.exp=null;S.view='login';S.msg=msg;S.bad=false;const h=S.hist;S.hist=false;render();window.scrollTo(0,0);
  if(again){const a=document.getElementById('pa');if(a)a.focus()}if(h){S.skipPop=true;try{history.back()}catch(e){S.skipPop=false}}}
 window.addEventListener('popstate',()=>{if(S.skipPop){S.skipPop=false;return}if(S.view==='report'&&S.from==='parent'){S.hist=false;leaveParent('Enter the next child’s admission number and PIN.',true)}});
+/* ---------- repeat-safe actions ----------
+   A one-time number goes with each "add pupils" request. The same number is reused while the same list is being
+   retried, so a double tap or a retry after a lost reply adds the pupils only once (database update 13). */
+const newId=()=>{try{if(crypto.randomUUID)return crypto.randomUUID()}catch(e){}const b=new Uint8Array(16);crypto.getRandomValues(b);b[6]=b[6]&15|64;b[8]=b[8]&63|128;const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20)};
+const REQ={};function reqFor(slot,content){if(!REQ[slot]||REQ[slot].k!==content)REQ[slot]={k:content,id:newId()};return REQ[slot].id}
+async function addPupilsOnce(slot,args){const content=JSON.stringify(args),id=reqFor(slot,content);
+ let r=await sb.rpc('add_pupils',{...args,p_req:id});
+ if(r.error&&/p_req|function public\.add_pupils|could not find the function/i.test(r.error.message||'')){r=await sb.rpc('add_pupils',args)}   // database update 13 not run yet
+ if(r.error){S.msg=r.error.message;S.bad=true;render();throw r.error}
+ delete REQ[slot];return r.data}
+const sameText=(a,b)=>String(a||'').trim().toLowerCase()===String(b||'').trim().toLowerCase();
+const isDup=e=>/duplicate key|unique|23505/i.test((e&&(e.message||e.code))||'');
 const ACT={
+ oneview(b){T.one=b.dataset.v==='1';render()},
+ onemove(b){const list=S.tab==='prog'?T.d.pupils.filter(p=>T.d.E[p.id+'|'+T.subj]):T.d.pupils,i=list.findIndex(p=>p.id===T.cur),nx=list[i+Number(b.dataset.d)];if(nx){T.cur=nx.id;render();oneTop()}},
+ onejumpto(b){T.cur=b.dataset.p;render();oneTop()},
+ rview(b){S.paper=b.dataset.v==='paper';render();window.scrollTo(0,0)},
+ menu(b){const h=$('header.top'),o=h.classList.toggle('open');b.setAttribute('aria-expanded',o?'true':'false')},
  async login(){const {error}=await sb.auth.signInWithPassword({email:val('e'),password:$('#pw').value});if(error)return flash('Login failed: '+error.message,true);S.msg='';logEvent('LOGIN');await boot()},
- async logout(why){if(ME)await logEventWait(why==='idle'?'IDLE_LOGOUT':'LOGOUT');await sb.auth.signOut();ME=null;D={};T={};S={view:'login',msg:''};render()},
+ async logout(why){if(Object.keys(PEND).length&&!(await flushSaves(4000))&&why!=='idle'&&!confirm('Some typing has not been saved yet (no internet?). Log out anyway and lose it?'))return;if(ME)await logEventWait(why==='idle'?'IDLE_LOGOUT':'LOGOUT');await sb.auth.signOut();ME=null;D={};T={};S={view:'login',msg:''};render()},
  toparent(){S.view='parent';S.msg='';render()},
  async tab(b){S.tab=b.dataset.t;S.msg='';T.rn=null;if(S.tab==='activity'&&ME.role==='admin'){if(!S.al||S.al.rows===null)render();await alLoad(false)}if(S.tab==='teachers'&&ME.role==='admin'){try{const r=await sb.rpc('activity_last_seen');D.seen=Object.fromEntries((r.data||[]).map(x=>[x.user_id,x.last_at]))}catch(e){}}if(S.tab==='roster'&&ME.role==='admin')await rsInit();if(S.tab==='analytics'&&ME.role==='admin'&&(!D.an||D.an.cls.id!==S.an.cls||D.an.sid!==S.an.sid))await anLoad();render()},
  async pw(){const p=await askPassword('Type your new password.');if(!p)return;if(p.length<10)return flash('Password must be at least 10 characters.',true);const {error}=await sb.auth.updateUser({password:p});flash(error?error.message:'Password changed.',!!error)},
  async claim(){const [l,a]=val('lv').split('|');await q(sb.rpc('claim_class',{lvl:l,a}));await tInit();flash('Class set.')},
  async setterm(){localStorage.setItem('sid',val('ts'));await tInit();flash('Term set.')},
  async addpupils(){let r;try{r=parsePupilLines($('#nm').value)}catch(e){return flash(e.message,true)}if(!r.names.length)return;
-  await q(sb.rpc('add_pupils',{c:D.my.id,s:T.sid,names:r.names,dobs:r.dobs,genders:r.genders}));await tInit();flash(r.names.length+' pupil(s) added.')},
+  const n=await addPupilsOnce('t|'+D.my.id+'|'+T.sid,{c:D.my.id,s:T.sid,names:r.names,dobs:r.dobs,genders:r.genders});await tInit();flash((n==null?r.names.length:n)+' pupil(s) added.')},
  rnstart(b){const p=[...T.d.pupils,...(T.d.pending||[])].find(x=>x.id===b.dataset.id);if(!p||locked())return;T.rn={id:p.id,v:p.full_name};render();const el=document.getElementById('rnv');if(el){el.focus();el.select()}},
  rncancel(){T.rn=null;render()},
  async rnsave(){const r=T.rn;if(!r||locked())return;const v=String(r.v||'').replace(/\s+/g,' ').trim(),p=[...T.d.pupils,...(T.d.pending||[])].find(x=>x.id===r.id);if(!p)return;
@@ -723,6 +798,13 @@ const ACT={
  async rmpupil(b){if(!confirm('Remove this pupil from this term’s class list?'))return;await q(sb.from('roster').update({status:'removed'}).eq('pupil_id',b.dataset.id).eq('session_id',T.sid).eq('class_id',D.my.id));await tInit();render()},
  async admit(b){await q(sb.from('roster').update({status:'admitted'}).eq('pupil_id',b.dataset.id).eq('session_id',T.sid).eq('class_id',D.my.id));await tInit();flash('Pupil admitted to your class.')},
  async admitall(){await q(sb.from('roster').update({status:'admitted'}).eq('session_id',T.sid).eq('class_id',D.my.id).eq('status','pending'));await tInit();flash('All waiting pupils admitted.')},
+ pickSubj(b){T.subj=b.dataset.s;render()},
+ async allsubs(){if(T.busyAll)return;const d=T.d,rows=[];d.subjects.forEach(x=>d.pupils.forEach(p=>{if(!d.E[p.id+'|'+x.id])rows.push({pupil_id:p.id,subject_id:x.id,session_id:T.sid})}));if(!rows.length)return;
+  if(!confirm('Tick all '+d.subjects.length+' subjects for all '+d.pupils.length+' pupils? You can untick any pupil afterwards.'))return;
+  T.busyAll=1;document.querySelectorAll('[data-act="allsub"],[data-act="allsubs"]').forEach(x=>x.disabled=true);
+  try{for(let i=0;i<rows.length;i+=500)await q(sb.from('pupil_subjects').upsert(rows.slice(i,i+500),{onConflict:'pupil_id,subject_id,session_id',ignoreDuplicates:true}));await tInit();flash('Every subject is now ticked for every pupil.')}
+  catch(e){try{await tInit();render()}catch(e2){}}
+  finally{T.busyAll=0}},
  async allsub(b){if(T.busyAll)return;T.busyAll=1;document.querySelectorAll('[data-act="allsub"]').forEach(x=>x.disabled=true);
   try{const s=b.dataset.s,rows=T.d.pupils.filter(p=>!T.d.E[p.id+'|'+s]).map(p=>({pupil_id:p.id,subject_id:s,session_id:T.sid}));
    if(rows.length)await q(sb.from('pupil_subjects').upsert(rows,{onConflict:'pupil_id,subject_id,session_id',ignoreDuplicates:true}));await tInit();render()}
@@ -740,7 +822,8 @@ const ACT={
  pexit(){leaveParent('You have left the report. Thank you.',false)},
  print(){window.print()},
  async addsub(b){const sec=b.dataset.sec,n=val('ns'+sec);if(!n)return;const mx=Math.max(0,...D.allsub.filter(s=>s.section===sec).map(s=>s.sort));
-  await q(sb.from('subjects').insert({section:sec,name:n,sort:mx+1}));await aInit();flash('Subject added.')},
+  if(D.allsub.some(s=>s.section===sec&&sameText(s.name,n)))return flash('“'+n+'” is already a '+sec+' subject. Switch it on in the list if it is off.',true);
+  const r=await sb.from('subjects').insert({section:sec,name:n,sort:mx+1});if(r.error&&!isDup(r.error))return q(Promise.resolve(r));await aInit();flash(r.error?'“'+n+'” was already added.':'Subject added.')},
  async mkaccount(){try{await api({action:'create',full_name:val('tn'),email:val('te'),password:val('tp'),role:val('tr')});D.profiles=await q(sb.from('profiles').select('*').order('full_name'));flash('Account created.')}catch(e){flash(e.message,true)}},
  async resetpw(b){const p=D.profiles.find(x=>x.id===b.dataset.id),pw=await askPassword('New password for '+(p?p.full_name:'this account')+'.');if(!pw)return;
   try{await api({action:'reset',user_id:b.dataset.id,password:pw});flash('Password reset. Give the person the new password.')}catch(e){flash(e.message,true)}},
@@ -794,11 +877,11 @@ const ACT={
   const sk=(r.skipped||[]).map(x=>x.admission_no+': '+x.reason).join(' ');R.ra=null;await aOver();await rsLoad();
   flash((r.placed||[]).length+' pupil'+((r.placed||[]).length===1?'':'s')+' re-admitted into '+cname+(admit?'.':', waiting for the class teacher to admit them (unlock the roster so the teacher can).')+(sk?' Not re-admitted: '+sk:''),!!sk&&!(r.placed||[]).length)},
  async rsadd(){let r;try{r=parsePupilLines($('#rnm').value)}catch(e){return flash(e.message,true)}if(!r.names.length)return;
-  await q(sb.rpc('add_pupils',{c:val('rac'),s:S.rs.to,names:r.names,dobs:r.dobs,genders:r.genders}));await aOver();await rsLoad();flash(r.names.length+' pupil(s) added and waiting for the class teacher to admit them.')},
+  const c=val('rac'),n=await addPupilsOnce('a|'+c+'|'+S.rs.to,{c,s:S.rs.to,names:r.names,dobs:r.dobs,genders:r.genders});await aOver();await rsLoad();flash((n==null?r.names.length:n)+' pupil(s) added and waiting for the class teacher to admit them.')},
  async rsadmitc(b){await q(sb.from('roster').update({status:'admitted'}).eq('session_id',S.rs.to).eq('class_id',b.dataset.id).eq('status','pending'));await aOver();await rsLoad();flash('Waiting pupils admitted.')},
  async aigo(b){const {p,f,s,m}=b.dataset,key=aiKey(p,f,s);T.ai=T.ai||{};if(aiLocked(f))return;const cur=T.ai[key];if(cur&&cur.status==='loading')return;if(cur&&cur.status==='ready')aiDecide(key,'rejected');   // "Polish again": the earlier suggestion is recorded as not used
   await aiRun(p,f,s,m)},
- async aibatch(b){if(aiLocked(b.dataset.f))return;await aiBatch(b.dataset.f,b.dataset.m)},
+ async aibatch(b){if(aiLocked(b.dataset.f))return;if(oneMode()){T.one=false;render();flash('Showing the whole list so the AI can work through every pupil.')}await aiBatch(b.dataset.f,b.dataset.m)},
  aistop(){if(T.aib)T.aib.stop=true},
  aiacceptall(b){aiAcceptAll(b.dataset.f)},
  aiaccept(b){aiApply(b,false)},
@@ -814,7 +897,8 @@ const ACT={
  async rmsig(){await q(sb.from('teacher_signatures').update({image:null}).eq('class_id',S.acls).eq('session_id',S.asid));await aLoad();flash('Signature image removed.')},
  async rmpsig(){await q(sb.from('settings').delete().eq('key','proprietress_signature'));D.psig='';flash('Signature removed.')},
  async addbank(b){const k=b.dataset.k,t=val('nb'+k);if(!t)return;const mx=Math.max(0,...D.bank.filter(x=>x.kind===k).map(x=>x.sort));
-  await q(sb.from('remark_bank').insert({kind:k,text:t,band:val('nbb'+k)||null,sort:mx+1}));D.bank=await q(sb.from('remark_bank').select('*').order('sort'));flash('Remark added.')},
+  if(D.bank.some(x=>x.kind===k&&sameText(x.text,t)))return flash('That remark is already in the bank.',true);
+  const r=await sb.from('remark_bank').insert({kind:k,text:t,band:val('nbb'+k)||null,sort:mx+1});if(r.error&&!isDup(r.error))return q(Promise.resolve(r));D.bank=await q(sb.from('remark_bank').select('*').order('sort'));flash(r.error?'That remark was already added.':'Remark added.')},
  async suggest(b){const kind=b.dataset.kind,te=kind==='teacher',d=te?T.d:D.a,sid=te?T.sid:S.asid,f=te?'teacher_remark':'head_remark',rows=[],used={};
   d.pupils.forEach(p=>{const r=d.R[p.id]||{};if(r[f])return;const a=avgOf(d,p);if(a==null)return;const g=grade(num(a)),list=(D.bank||[]).filter(x=>x.kind===kind&&x.active&&x.band===g).sort((x,y)=>x.sort-y.sort);
    if(!list.length)return;used[g]=(used[g]||0)+1;const opt=list[(used[g]-1)%list.length],txt=personalise(opt.text,p);rows.push({pupil_id:p.id,session_id:sid,[f]:txt});(d.R[p.id]=d.R[p.id]||{pupil_id:p.id})[f]=txt});
@@ -828,6 +912,7 @@ const CH={
   catch(e){try{await tInit();render()}catch(e2){}}      // the message is already showing; reload so the ticks show what is really saved
   finally{delete T.busy[k];t.disabled=false}},
  subj(t){T.subj=t.value;render()},
+ onejump(t){T.cur=t.value;render();oneTop()},
  async beh(t){const p=t.dataset.p,r=T.d.R[p]=T.d.R[p]||{pupil_id:p},b=r.behaviour=r.behaviour||{};b[t.dataset.k]=t.value;
   await q(sb.from('remarks').upsert({pupil_id:p,session_id:T.sid,behaviour:b},{onConflict:'pupil_id,session_id'}))},
  async asid(t){S.asid=t.value;await aLoad();render()},async acls(t){S.acls=t.value;await aLoad();render()},
@@ -858,31 +943,77 @@ const CH={
 };
 const timers={};
 const later=(k,f)=>{clearTimeout(timers[k]);timers[k]=setTimeout(f,600)};
+// save status beside the subject picker; on phones it also floats at the bottom of the screen, and "Saved" fades after a moment
+/* ---------- saving as you type ----------
+   Every box saves itself a moment after the last key press. If the save does not get through (weak or no internet,
+   an expired sign-in), the typing stays on screen and the save is tried again automatically, and again when the
+   connection returns. Nothing redraws the page or jumps to the top while someone is typing. A save the database
+   refuses (for example, the class was submitted meanwhile) is shown in red and not retried. */
+const PEND={},RETRY=[2,4,8,15,30,60];let netDown=false;
+function saveLater(k,fn){PEND[k]=fn;stSet(netDown?'No internet: will save when the connection returns':'Saving…');clearTimeout(timers[k]);timers[k]=setTimeout(()=>runSave(k,0),600)}
+const errMsg=e=>String((e&&(e.message||e.error_description||e.details))||e||'');
+const netErr=(e,m)=>/fetch|network|load failed|timed? ?out|abort|offline|internet|connection|ECONN|socket|jwt|token/i.test(m)||(e&&(e.status===0||e.status>=500||e.code==='PGRST301'));
+const INFLIGHT={};
+async function runSave(k,tries){const fn=PEND[k];if(!fn)return;
+ if(INFLIGHT[k]){INFLIGHT[k].again=true;return}              // one save at a time per box: the newest text goes as soon as this one finishes
+ INFLIGHT[k]={again:false};let r;
+ try{r=await fn()}catch(e){r={error:e}}
+ const again=INFLIGHT[k].again;delete INFLIGHT[k];
+ if(PEND[k]!==fn){if(again||PEND[k]){clearTimeout(timers[k]);runSave(k,0)}return}   // a newer edit arrived meanwhile: send it now
+ const e=r&&r.error;
+ if(!e){delete PEND[k];netDown=Object.keys(PEND).length?netDown:false;if(!Object.keys(PEND).length)stSet('Saved ✓');return}
+ const m=errMsg(e);
+ if(netErr(e,m)||tries<2){                                   // try again: the internet, or a brief hiccup
+  if(/jwt|token/i.test(m)){try{await sb.auth.refreshSession()}catch(x){}}
+  netDown=netErr(e,m);stSet(netDown?'No internet: not saved yet. Your typing is kept and will be saved when the connection returns.':'Not saved yet, trying again…');
+  clearTimeout(timers[k]);timers[k]=setTimeout(()=>runSave(k,tries+1),RETRY[Math.min(tries,RETRY.length-1)]*1000);return}
+ delete PEND[k];stSet('Not saved: '+(/row-level security|permission|not allowed/i.test(m)?'this class may have been submitted, or you may have been signed out. Copy your text, refresh the page and try again.':m))}
+function retryAll(){Object.keys(PEND).forEach(k=>{clearTimeout(timers[k]);runSave(k,0)})}
+window.addEventListener('online',()=>{netDown=false;retryAll()});
+window.addEventListener('offline',()=>{netDown=true;if(Object.keys(PEND).length)stSet('No internet: not saved yet. Your typing is kept and will be saved when the connection returns.')});
+window.addEventListener('beforeunload',e=>{if(Object.keys(PEND).length){e.preventDefault();e.returnValue='Some typing has not been saved yet.';return e.returnValue}});
+// wait (briefly) for anything still saving, e.g. before logging out
+async function flushSaves(ms){const end=Date.now()+(ms||4000);retryAll();while(Object.keys(PEND).length&&Date.now()<end)await new Promise(r=>setTimeout(r,250));return!Object.keys(PEND).length}
+// the status message: beside the subject picker where there is one (#st), and as a small floating note on phones and on screens without one
+let stT=null;function stSet(x){const el=$('#st');if(el){el.textContent=x;el.classList.toggle('err',/^(Not saved|Check|No internet)/.test(x))}
+ let pill=document.getElementById('savest');if(!pill){pill=document.createElement('div');pill.id='savest';pill.setAttribute('role','status');pill.setAttribute('aria-live','polite');document.body.appendChild(pill)}
+ pill.textContent=x;pill.className='show'+(/^(Not saved|Check)/.test(x)?' err':/^No internet|trying again/.test(x)?' warn':'')+(el&&!narrow()?' inline':'');clearTimeout(stT);
+ if(x==='Saved ✓')stT=setTimeout(()=>{const p=document.getElementById('savest');if(p&&p.textContent==='Saved ✓')p.className='';const e2=$('#st');if(e2&&e2.textContent==='Saved ✓')e2.textContent=''},2200)}
 const IN={
  score(t){const p=t.dataset.p,f=t.dataset.f,max=f==='ca'?40:60,s=t.value.trim(),v=s===''?null:Number(s),bad=s!==''&&(!/^\d+(\.\d{1,3})?$/.test(s)||v>max);
-  t.classList.toggle('bad',bad);if(bad){$('#st').textContent='Check the score: CA is 0–40, Exam is 0–60, up to 3 decimal places.';return}
-  const k=p+'|'+T.subj,r=T.d.Sc[k]=T.d.Sc[k]||{ca:null,exam:null};r[f]=v;const tr=t.closest('tr'),ok=r.ca!=null&&r.exam!=null;
-  tr.querySelector('.tot').textContent=ok?fx(num(r.ca+r.exam)):'–';tr.querySelector('.gr').textContent=ok?grade(num(r.ca+r.exam)):'–';$('#st').textContent='…';
-  later(k,async()=>{const {error}=await sb.from('scores').upsert({pupil_id:p,subject_id:T.subj,session_id:T.sid,ca:r.ca,exam:r.exam,updated_by:ME.id},{onConflict:'pupil_id,session_id,subject_id'});
-   const s=$('#st');if(s)s.textContent=error?'Not saved: '+error.message:'Saved ✓'})},
+  t.classList.toggle('bad',bad);if(bad){stSet('Check the score: CA is 0–40, Exam is 0–60, up to 3 decimal places.');return}
+  const sj=T.subj,sid=T.sid,k=p+'|'+sj,r=T.d.Sc[k]=T.d.Sc[k]||{ca:null,exam:null};r[f]=v;const tr=t.closest('tr'),ok=r.ca!=null&&r.exam!=null;
+  tr.querySelector('.tot').textContent=ok?fx(num(r.ca+r.exam)):'–';tr.querySelector('.gr').textContent=ok?grade(num(r.ca+r.exam)):'–';
+  const row={pupil_id:p,subject_id:sj,session_id:sid,ca:r.ca,exam:r.exam,updated_by:ME.id};
+  saveLater('sc|'+k+'|'+sid,()=>sb.from('scores').upsert(row,{onConflict:'pupil_id,session_id,subject_id'}))},
  aiedit(t){const st=T.ai&&T.ai[aiKey(t.dataset.p,t.dataset.f,t.dataset.s)];if(st)st.edit=t.value},
- prog(t){const p=t.dataset.p,k=p+'|'+T.subj,v=t.value;T.d.PR[k]=v;$('#st').textContent='…';
-  later(k,async()=>{const {error}=await sb.from('progress_remarks').upsert({pupil_id:p,subject_id:T.subj,session_id:T.sid,remark:v,updated_by:ME.id},{onConflict:'pupil_id,subject_id,session_id'});
-   const s=$('#st');if(s)s.textContent=error?'Not saved: '+error.message:'Saved ✓'})},
+ prog(t){const p=t.dataset.p,sj=T.subj,sid=T.sid,k=p+'|'+sj,v=t.value;T.d.PR[k]=v;
+  saveLater('pr|'+k+'|'+sid,()=>sb.from('progress_remarks').upsert({pupil_id:p,subject_id:sj,session_id:sid,remark:v,updated_by:ME.id},{onConflict:'pupil_id,subject_id,session_id'}))},
  rem(t){const p=t.dataset.p,f=t.dataset.f,v=t.type==='number'?(t.value===''?null:Number(t.value)):t.value;(T.d.R[p]=T.d.R[p]||{pupil_id:p})[f]=v;
-  later(p+f,()=>sb.from('remarks').upsert({pupil_id:p,session_id:T.sid,[f]:v},{onConflict:'pupil_id,session_id'}).then(r=>{if(r.error)flash(r.error.message,true)}))},
+  const sid=T.sid;saveLater('rm|'+p+f+'|'+sid,()=>sb.from('remarks').upsert({pupil_id:p,session_id:sid,[f]:v},{onConflict:'pupil_id,session_id'}))},
  arem(t){const p=t.dataset.p,f=t.dataset.f,v=t.type==='number'?(t.value===''?null:Number(t.value)):t.value;(D.a.R[p]=D.a.R[p]||{pupil_id:p})[f]=v;
-  later(p+f,()=>sb.from('remarks').upsert({pupil_id:p,session_id:S.asid,[f]:v},{onConflict:'pupil_id,session_id'}).then(r=>{if(r.error)flash(r.error.message,true)}))},
- alq(t){S.al.q=t.value;const el=document.getElementById('altbody');if(el)el.innerHTML=alRows()},
+  const sid=S.asid;saveLater('ar|'+p+f+'|'+sid,()=>sb.from('remarks').upsert({pupil_id:p,session_id:sid,[f]:v},{onConflict:'pupil_id,session_id'}))},
+ alq(t){S.al.q=t.value;const el=document.getElementById('altbody');if(el){el.innerHTML=alRows();labelTables()}},
  rnv(t){if(T.rn)T.rn.v=t.value},
- pmail(t){const v=t.value.trim();if(v&&!okMail(v)){t.classList.add('bad');return}t.classList.remove('bad');later(t.dataset.p+'m',()=>sb.from('pupils').update({parent_email:t.value.trim()||null}).eq('id',t.dataset.p).then(r=>{if(r.error)flash(r.error.message,true)}))}
+ pmail(t){const v=t.value.trim();if(v&&!okMail(v)){t.classList.add('bad');return}t.classList.remove('bad');const pid=t.dataset.p,em=v||null;saveLater('pm|'+pid,()=>sb.from('pupils').update({parent_email:em}).eq('id',pid))}
 };
 async function api(body){const {data:{session}}=await sb.auth.getSession();
  const r=await fetch('/api/teachers',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify(body)});
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Request failed');return j}
-app.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;S.msg=S.msg&&b.dataset.act==='tab'?'':S.msg;Promise.resolve(ACT[b.dataset.act](b)).catch(()=>{})});
+// a button cannot start its action again while that action is still running (double taps, impatient taps on a slow connection)
+const RUNNING=new Set();
+app.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;S.msg=S.msg&&b.dataset.act==='tab'?'':S.msg;
+ const key=b.dataset.act+'|'+(b.dataset.id||b.dataset.p||b.dataset.s||b.dataset.k||b.dataset.sec||b.dataset.f||'');
+ if(RUNNING.has(key))return;
+ const out=ACT[b.dataset.act](b);
+ if(out&&typeof out.then==='function'){RUNNING.add(key);b.setAttribute('aria-busy','true');b.classList.add('busy');
+  out.catch(()=>{}).finally(()=>{RUNNING.delete(key);if(b.isConnected){b.removeAttribute('aria-busy');b.classList.remove('busy')}})}});
 app.addEventListener('change',e=>{const t=e.target,f=t.dataset.ch&&CH[t.dataset.ch];if(f)Promise.resolve(f(t)).catch(()=>{})});
 app.addEventListener('input',e=>{const t=e.target,f=t.dataset.in&&IN[t.dataset.in];if(f)f(t);if(t.hasAttribute('data-chk'))showChk(t)});
 app.addEventListener('keydown',e=>{const t=e.target;if(t&&t.id==='rnv'){if(e.key==='Enter'){e.preventDefault();Promise.resolve(ACT.rnsave()).catch(()=>{})}else if(e.key==='Escape'){ACT.rncancel()}}});
 document.getElementById('who').addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(b)Promise.resolve(ACT[b.dataset.act](b)).catch(()=>{})});
+document.addEventListener('click',e=>{const h=document.querySelector('header.top');if(h&&h.classList.contains('open')&&!e.target.closest('header.top')){h.classList.remove('open');const m=h.querySelector('.menub');if(m)m.setAttribute('aria-expanded','false')}});
+// score boxes: Enter (or "Next" on a phone keypad) moves to the next box: CA, Exam, then the next pupil
+app.addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t||!t.classList||!t.classList.contains('sc'))return;e.preventDefault();
+ const all=[...app.querySelectorAll('input.sc:not(:disabled)')],nx=all[all.indexOf(t)+1];if(nx){nx.focus();nx.select&&nx.select()}else t.blur()});
 boot();
