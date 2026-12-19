@@ -366,3 +366,13 @@ Check with `node tests/saving.test.js`.
 - Saving scores, remarks, ticks, gender, roster changes and signatures was already safe to repeat (the same save twice gives the same result).
 
 Checks: `node tests/idempotency.test.js`, and `tests/db-update13.test.sql` (in `tests/run-db-tests.sh`).
+
+## Admission numbers fill gaps (update 14)
+
+When a pupil is added (teacher or admin), the new admission number is the **smallest unused number for that year**, not "highest + 1". With CNP/26/0001 and CNP/26/0010 in use, the next pupils get 0002 … 0009, then 0011. Each year counts on its own.
+
+- A number that belonged to a **deleted** pupil is never given to another child. It goes into `retired_admission_numbers` automatically (also when the admin changes a number), so old reports, fee receipts and the activity log never point to the wrong pupil. The update copies in every deletion already recorded in the activity log; deletions from before the activity log existed cannot be known and those gaps may be filled.
+- Numbers are still handed out one at a time, so two people adding at the same moment never get the same number. Numbers above 9999 print in full.
+- To see the retired numbers: in the Supabase SQL Editor run `select * from retired_admission_numbers order by admission_no;`.
+
+No app change is needed. Check with `tests/db-update14.test.sql` (in `tests/run-db-tests.sh`).
