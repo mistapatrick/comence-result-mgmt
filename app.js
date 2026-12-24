@@ -265,10 +265,10 @@ function tRemarks(){if(needSetup())return needSetup();const d=T.d,L=locked(),nur
  const att=(r)=>`<div class="row"><div><label>Days present (optional)</label><input type="number" min="0" data-in="rem" data-p="${r.p}" data-f="days_present" value="${r.v.days_present==null?'':r.v.days_present}" ${L?'disabled':''}></div>
  <div><label>Days school opened (optional)</label><input type="number" min="0" data-in="rem" data-p="${r.p}" data-f="days_open" value="${r.v.days_open==null?'':r.v.days_open}" ${L?'disabled':''}></div></div>`;
  return`<div class="card"><h2>${nur?'General remarks':'Class teacher’s remarks'}</h2><p class="mu">${nur?'General remarks are compulsory. Appearance, weight, height and attendance are optional.':'Remarks are compulsory. Attendance and behaviour are optional.'} The proprietress’s remark, fees and signature are added by the admin.</p>
- ${nur?aiFold(aiBatchBar('general'),'general'):''}${L||nur?'':'<p><button data-act="suggest" data-kind="teacher">Suggest remarks for pupils without one</button> <span class="mu">based on each pupil’s average; you can edit any remark.</span></p>'}
- ${d.pupils.length?viewSwitch():''}${narrow()&&nur&&d.pupils.length?'<p class="mu aitop">The AI only tidies your words; you decide what is used. No phone numbers or other people’s names.</p>':''}
+ ${aiFold(aiBatchBar('general'),'general')}${nur?'':'<p class="mu">Write your own remark for each pupil; the AI editor can then polish or rewrite it for you to accept, edit or reject.</p>'}
+ ${d.pupils.length?viewSwitch():''}${narrow()&&d.pupils.length?'<p class="mu aitop">The AI only tidies your words; you decide what is used. No phone numbers or other people’s names.</p>':''}
  ${(()=>{const done=p=>!!((d.R[p.id]||{}).teacher_remark||'').trim(),list=oneMode()?[onePick(d.pupils,done)].filter(Boolean):d.pupils;return(oneMode()&&list.length?oneNav(d.pupils,done,'with a remark','top'):'')+(oneMode()?'<div class="one">':'')})()}${(oneMode()?[onePick(d.pupils,p=>!!((d.R[p.id]||{}).teacher_remark||'').trim())].filter(Boolean):d.pupils).map(p=>{const r=d.R[p.id]||{},b=r.behaviour||{};return`<div class="pup"><b>${esc(p.full_name)}</b>
- <label>${nur?'General remarks':'Class teacher’s remark'}</label>${nur?'':`<select data-ch="pick" data-kind="teacher" ${L?'disabled':''}>${bankOpts('teacher',avgOf(d,p),false)}</select>`}<textarea rows="${oneMode()?5:2}" data-in="rem" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" data-f="teacher_remark" ${L?'disabled':''} style="margin-top:6px">${esc(r.teacher_remark)}</textarea><div class="chk"></div>${nur?aiBlock(p.id,'general',''):''}
+ <label>${nur?'General remarks':'Class teacher’s remark'}</label><textarea rows="${oneMode()?5:2}" data-in="rem" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" data-f="teacher_remark" ${L?'disabled':''} style="margin-top:6px">${esc(r.teacher_remark)}</textarea><div class="chk"></div>${aiBlock(p.id,'general','')}
  ${nur?`<div class="row"><div><label>Appearance (optional)</label><input data-in="rem" data-p="${p.id}" data-f="appearance" value="${esc(r.appearance)}" ${L?'disabled':''}></div><div><label>Weight, e.g. 15 kg (optional)</label><input data-in="rem" data-p="${p.id}" data-f="weight" value="${esc(r.weight)}" ${L?'disabled':''}></div><div><label>Height, e.g. 98 cm (optional)</label><input data-in="rem" data-p="${p.id}" data-f="height" value="${esc(r.height)}" ${L?'disabled':''}></div></div>`:''}
  ${att({p:p.id,v:r})}
  ${nur?'':`<div class="row">${BEH.map(k=>`<div><label>${k} (optional)</label><select data-ch="beh" data-p="${p.id}" data-k="${k}" ${L?'disabled':''}>${opts(RATE.map(x=>({v:x,t:x||'–'})),b[k]||'')}</select></div>`).join('')}</div>`}</div>`}).join('')}${oneMode()&&d.pupils.length?'</div>'+oneNav(d.pupils,p=>!!((d.R[p.id]||{}).teacher_remark||'').trim(),'with a remark','bottom'):''}</div>`}
@@ -295,15 +295,15 @@ function tSubmit(){if(needSetup())return needSetup();const d=T.d,L=locked(),sg=d
  <p><button class="p" data-act="submit" ${bad.length||!d.pupils.length?'disabled':''}>Submit class results</button></p><p class="mu">After submitting you cannot edit unless the admin unlocks.</p>`}</div>`}
 /* admin */
 function vAdmin(){
- const t=[['reports','Reports & PINs'],['roster','School roster'],['analytics','Analytics'],['activity','Activity log'],['data','Excel data'],['bank','Remark bank'],['sig','Signatures'],['subjects','Subjects'],['teachers','Accounts & classes'],['terms','Terms']];
- return tabs(t)+({reports:aReports,roster:aRoster,analytics:aAnalytics,activity:aActivity,data:aData,bank:aBank,sig:aSig,subjects:aSubjects,teachers:aTeachers,terms:aTerms}[S.tab]||aReports)();
+ const t=[['reports','Reports & PINs'],['roster','School roster'],['analytics','Analytics'],['testi','Testimonials'],['activity','Activity log'],['data','Excel data'],['bank','Remark bank'],['sig','Signatures'],['subjects','Subjects'],['teachers','Accounts & classes'],['terms','Terms']];
+ return tabs(t)+({reports:aReports,roster:aRoster,analytics:aAnalytics,testi:aTesti,activity:aActivity,data:aData,bank:aBank,sig:aSig,subjects:aSubjects,teachers:aTeachers,terms:aTerms}[S.tab]||aReports)();
 }
 const tname=id=>((D.profiles||[]).find(p=>p.id===id)||{}).full_name||'';
 const cstat=c=>{const s=(D.subs||[]).find(x=>x.class_id===c.id);return s&&s.status!=='draft'?'submitted':((D.cnt||{})[c.id]?'progress':'')};
 const clabS=c=>clab(c)+(c.teacher_id?' · '+tname(c.teacher_id):' (no teacher)')+(cstat(c)==='submitted'?' ✓ submitted':cstat(c)?' · in progress':'');
 function overviewHTML(){const rows=D.classes.filter(c=>c.teacher_id||(D.cnt||{})[c.id]||(D.pend||{})[c.id]),se=D.sessions.find(x=>x.id===S.asid)||{};
  return`<div class="card"><h2>Class submissions</h2><p class="mu">${esc(se.term||'')} ${esc(se.year||'')}</p>${rows.length?`<div class="scroll"><table><tr><th>Class</th><th>Teacher</th><th>Pupils</th><th>Status</th><th></th></tr>${rows.map(c=>`<tr><td>${esc(clab(c))}</td><td>${esc(tname(c.teacher_id))||'<span class="mu">–</span>'}</td><td>${(D.cnt||{})[c.id]||0}${(D.pend||{})[c.id]?` <span class="mu">(+${D.pend[c.id]} waiting)</span>`:''}</td><td>${cstat(c)==='submitted'?'<b class="ok">Submitted</b>':cstat(c)?'In progress':'<span class="mu">Not started</span>'}</td><td><button data-act="openclass" data-id="${c.id}" ${c.id===S.acls?'disabled':''}>${c.id===S.acls?'Showing below':'Open'}</button></td></tr>`).join('')}</table></div>`:'<p class="mu">No teacher has been assigned and no pupils have been added yet.</p>'}<p><button data-act="refresh">Refresh data</button> <span class="mu">Press this to see what teachers have entered or submitted since you logged in.</span></p></div>`}
-function aReports(){const d=D.a,ses=D.sessions.find(x=>x.id===S.asid)||{},nurA=!!(d&&d.level&&sectionOf(d.level)==='Nursery');
+function aReports(){const d=D.a,ses=D.sessions.find(x=>x.id===S.asid)||{},nurA=!!(d&&d.level&&sectionOf(d.level)==='Nursery'),aiA=!!(d&&d.level);
  const head=overviewHTML()+`<div class="card"><h2>Reports</h2><div class="row"><div><label for="as">Session and term</label><select id="as" data-ch="asid">${opts(D.sessions.map(x=>({v:x.id,t:x.term+' '+x.year})),S.asid)}</select></div>
  <div><label for="ac">Class</label><select id="ac" data-ch="acls">${opts(D.classes.map(x=>({v:x.id,t:clabS(x)})),S.acls)}</select></div></div></div>`;
  if(!d)return head;
@@ -313,12 +313,12 @@ function aReports(){const d=D.a,ses=D.sessions.find(x=>x.id===S.asid)||{},nurA=!
  <p>Class teacher’s signature: ${hasSig(d.sig)?(d.sig.image?'<b class="ok">signed image added</b>':'<b class="ok">typed by the teacher ('+esc(d.sig.typed_name)+')</b>'):'<span class="no">not added yet</span>'}${D.psig?'':' · <span class="no">proprietress’s signature not uploaded (Signatures tab)</span>'}</p>
  <div class="row"><div><label>Add the teacher’s signed image (photo or scan of the paper signature)</label><input type="file" accept="image/png,image/jpeg" data-ch="upsig" data-who="teacher"></div><div>${d.sig&&d.sig.image?'<button data-act="rmsig">Remove image</button>':''}</div></div>
  <p><button data-act="delclass" class="no">Delete all pupils in this class…</button> <span class="mu">Permanent. Export to Excel first.</span></p>
- <p><button data-act="suggest" data-kind="proprietress">Suggest proprietress’s remarks for pupils without one</button> <button data-act="printall" ${ready.length?'':'disabled'}>Print all ready reports (${ready.length})</button></p>
- </div><div class="card"><h3>Class results sheet</h3><p class="mu">Everything the teacher has entered for this class and term.</p>${summaryHTML(d)}</div><div class="card"><h3>Pupils: remarks, fees, reports and PINs</h3>${nurA?aiBatchBar('head'):''}
+ <p>${nurA?'<button data-act="suggest" data-kind="proprietress">Suggest proprietress’s remarks for pupils without one</button> ':''}<button data-act="printall" ${ready.length?'':'disabled'}>Print all ready reports (${ready.length})</button></p>
+ </div><div class="card"><h3>Class results sheet</h3><p class="mu">Everything the teacher has entered for this class and term.</p>${summaryHTML(d)}</div><div class="card"><h3>Pupils: remarks, fees, reports and PINs</h3>${aiA?aiBatchBar('head'):''}
  ${rows.map(({p,s})=>{const r=d.R[p.id]||{};return`<div class="pup"><b>${esc(p.full_name)}</b> <span class="mu">${esc(p.admission_no)} · class teacher’s remark: ${r.teacher_remark?'✓':'–'} · scores ${s.done}/${s.subs}</span>
- <div class="row"><div><label>Proprietress’s remark</label><select data-ch="pick" data-kind="proprietress">${bankOpts('proprietress',avgOf(d,p),sectionOf(d.level)==='Nursery')}</select><textarea rows="2" data-in="arem" data-ch="arc" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" data-f="head_remark" style="margin-top:6px">${esc(r.head_remark)}</textarea><div class="chk"></div></div>
+ <div class="row"><div><label>Proprietress’s remark</label>${nurA?`<select data-ch="pick" data-kind="proprietress">${bankOpts('proprietress',avgOf(d,p),true)}</select>`:''}<textarea rows="2" data-in="arem" data-ch="arc" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" data-f="head_remark" style="margin-top:6px">${esc(r.head_remark)}</textarea><div class="chk"></div></div>
  <div><label>Fees outstanding (₦, 0 if none)</label><input type="number" min="0" data-in="arem" data-ch="arc" data-p="${p.id}" data-f="fees_outstanding" value="${r.fees_outstanding==null?'':r.fees_outstanding}"></div>
- <div><label>Gender</label>${genSel(p,false)}</div><div><label>Parent email (optional)</label><input type="email" data-in="pmail" data-p="${p.id}" value="${esc(p.parent_email)}"></div></div>${nurA?aiBlock(p.id,'head',''):''}
+ <div><label>Gender</label>${genSel(p,false)}</div><div><label>Date admitted</label><input type="date" data-ch="admdate" data-id="${p.id}" value="${esc(p.admitted_on||'')}" max="${new Date().toISOString().slice(0,10)}"></div><div><label>Parent email (optional)</label><input type="email" data-in="pmail" data-p="${p.id}" value="${esc(p.parent_email)}"></div></div>${aiA?aiBlock(p.id,'head',''):''}
  ${s.miss.length?`<p class="mu">Still needed: ${esc(s.miss.join(', '))}.</p>`:'<p class="ok">Ready to issue.</p>'}
  <div class="row"><div><button data-act="viewrep" data-id="${p.id}" ${s.miss.length?'disabled':''}>View / print report</button></div>
  <div><label>PIN valid for</label><select id="d${p.id}"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option><option value="45" selected>45 days</option></select></div>
@@ -350,7 +350,38 @@ async function anLoad(){const c=D.classes.find(x=>x.id===S.an.cls);if(!c)return;
  const ids=pupils.map(p=>p.id);
  const sc=nur||!ids.length?[]:await fetchAll(()=>sb.from('scores').select('pupil_id,subject_id,session_id,ca,exam,total').in('pupil_id',ids).order('pupil_id').order('subject_id').order('session_id'));
  D.an={cls:c,nur,pupils,subjects,sc,sid:S.an.sid};if(!S.an.pid||!pupils.some(p=>p.id===S.an.pid))S.an.pid=(pupils[0]||{}).id||'';
+ if(!nur){await anHistLoad(c);if(S.an.mode==='pupil'&&S.an.pid)await anPupLoad(S.an.pid)}
 }
+/* ---------- analytics over whole sessions, across sessions and over a pupil's time in the school ---------- */
+// stats for one term from score rows of the pupils who were in the class that term
+function tStats(rows,subjects){const per={};rows.forEach(x=>{if(x.total==null)return;const o=per[x.pupil_id]=per[x.pupil_id]||{sum:0,n:0,sub:{}};o.sum+=+x.total;o.n++;o.sub[x.subject_id]=+x.total});
+ const avg={};Object.keys(per).forEach(k=>avg[k]=per[k].sum/per[k].n);const vals=Object.values(avg),m=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null,subAvg={};
+ subjects.forEach(u=>{subAvg[u.id]=m(Object.values(per).map(o=>o.sub[u.id]).filter(v=>v!=null))});
+ return{per,avg,vals,cavg:m(vals),subAvg,n:vals.length,pass:vals.filter(v=>v>=40).length,rank:pid=>avg[pid]==null?null:1+vals.filter(v=>num(v)>num(avg[pid])).length}}
+const mean=a=>{a=a.filter(v=>v!=null);return a.length?a.reduce((x,y)=>x+y,0)/a.length:null};
+const yearsOf=ch=>[...new Set(ch.map(x=>x.year))];
+// one session (school year): each pupil's session average is the mean of his or her term averages that year
+function sessStats(year,ST,subjects){const terms=chron().filter(x=>x.year===year&&ST[x.id]&&ST[x.id].n);if(!terms.length)return null;
+ const ids=new Set();terms.forEach(t=>Object.keys(ST[t.id].avg).forEach(k=>ids.add(k)));
+ const avg={},sub={};ids.forEach(k=>{avg[k]=mean(terms.map(t=>ST[t.id].avg[k]));sub[k]={};subjects.forEach(u=>{sub[k][u.id]=mean(terms.map(t=>(ST[t.id].per[k]||{sub:{}}).sub[u.id]))})});
+ const vals=Object.values(avg).filter(v=>v!=null),subAvg={};subjects.forEach(u=>subAvg[u.id]=mean(terms.map(t=>ST[t.id].subAvg[u.id])));
+ return{terms,avg,sub,vals,cavg:mean(vals),subAvg,n:vals.length,pass:vals.filter(v=>v>=40).length,rank:pid=>avg[pid]==null?null:1+vals.filter(v=>num(v)>num(avg[pid])).length}}
+// everyone who has been in this class (this level and arm) in any term, with their scores for that term
+async function anHistLoad(c){const ro=await fetchAll(()=>sb.from('roster').select('pupil_id,session_id,pupils(id,full_name,admission_no,gender)').eq('class_id',c.id).eq('status','admitted').order('pupil_id').order('session_id'));
+ const mem={},names={};ro.forEach(r=>{(mem[r.session_id]=mem[r.session_id]||new Set()).add(r.pupil_id);if(r.pupils)names[r.pupil_id]=r.pupils.full_name});
+ const ids=[...new Set(ro.map(r=>r.pupil_id))];let sc=[];
+ for(let i=0;i<ids.length;i+=100){const part=ids.slice(i,i+100);sc=sc.concat(await fetchAll(()=>sb.from('scores').select('pupil_id,subject_id,session_id,total').in('pupil_id',part).order('pupil_id').order('subject_id').order('session_id')))}
+ const ST={};Object.keys(mem).forEach(sid=>{ST[sid]=tStats(sc.filter(x=>x.session_id===sid&&mem[sid].has(x.pupil_id)),D.an.subjects)});
+ D.anH={cid:c.id,ST,names}}
+// a pupil's whole time in the school: every term, the class he or she was in, and how that class did
+async function anPupLoad(pid){const rows=(await q(sb.from('roster').select('session_id,class_id').eq('pupil_id',pid).eq('status','admitted'))).filter(r=>D.sessions.some(x=>x.id===r.session_id));
+ const order=chron().map(x=>x.id);rows.sort((a,b)=>order.indexOf(a.session_id)-order.indexOf(b.session_id));
+ const subs=await q(sb.from('subjects').select('*').eq('section','Primary').order('sort'));
+ const out=await Promise.all(rows.map(async r=>{const c=D.classes.find(x=>x.id===r.class_id);if(!c||sectionOf(c.level)!=='Primary')return{r,c,nur:true};
+  const mates=(await q(sb.from('roster').select('pupil_id').eq('class_id',r.class_id).eq('session_id',r.session_id).eq('status','admitted'))).map(x=>x.pupil_id);
+  let sc=[];for(let i=0;i<mates.length;i+=100)sc=sc.concat(await q(sb.from('scores').select('pupil_id,subject_id,total').eq('session_id',r.session_id).in('pupil_id',mates.slice(i,i+100))));
+  return{r,c,st:tStats(sc,subs)}}));
+ const p=(D.an.pupils||[]).find(x=>x.id===pid)||{};D.anP={pid,name:p.full_name||'',adm:p.admission_no||'',terms:out,subs}}
 function anStats(sid){const an=D.an,per={};
  an.sc.forEach(x=>{if(x.session_id!==sid||x.total==null)return;const o=per[x.pupil_id]=per[x.pupil_id]||{sum:0,n:0,sub:{}};o.sum+=+x.total;o.n++;o.sub[x.subject_id]=+x.total});
  const avg={};Object.keys(per).forEach(k=>avg[k]=per[k].sum/per[k].n);const vals=Object.values(avg),m=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null,subAvg={};
@@ -365,6 +396,113 @@ function lineSvg(labels,series){const W=620,H=230,L=36,R=14,T=16,B=34,n=labels.l
   s+=`<polyline fill="none" stroke-width="2.5" style="stroke:${se.color}" points="${seg.map(p=>p[0]+','+p[1]).join(' ')}"/>`+seg.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="4" style="fill:${se.color}"><title>${esc(se.name)}: ${fx(num(p[2]))}</title></circle><text x="${p[0]}" y="${p[1]-8}" text-anchor="middle" font-size="11" style="fill:var(--tx)">${p[2].toFixed(1)}</text>`).join('')});
  return s+'</svg><p class="mu">'+series.map(se=>`<span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:${se.color};vertical-align:-1px"></span> ${esc(se.name)}`).join(' &nbsp; ')+'</p>'}
 const barsHTML=rows=>rows.map(r=>`<div class="bar"><span>${esc(r.l)}</span><div class="tr"><i style="width:${Math.max(0,Math.min(100,r.a||0))}%"></i>${r.b!=null?`<i class="b" style="width:${Math.max(0,Math.min(100,r.b))}%"></i>`:''}</div><b>${fx(r.a)}${r.b!=null?' / '+fx(r.b):''}</b></div>`).join('');
+const tw=h=>`<div class="scroll">${h}</div>`,pct=(a,b)=>b?Math.round(100*a/b)+'%':'–';
+const tlab=t=>t.term.replace(' Term','');
+// class: one whole session, term by term
+function anSessHTML(year){const H=D.anH,an=D.an;if(!H)return'';const ss=sessStats(year,H.ST,an.subjects);if(!ss)return`<p class="mu">No scores for ${esc(an.cls?clab(an.cls):'')} in ${esc(year)}.</p>`;
+ const T=ss.terms,ids=Object.keys(ss.avg).filter(k=>ss.avg[k]!=null).sort((a,b)=>ss.avg[b]-ss.avg[a]),nm=k=>H.names[k]||'';
+ return`<h3>Whole session ${esc(year)}</h3><div class="stats">${[['Pupils scored',ss.n],['Session class average',fx(num(ss.cavg))],['Pass rate (session average 40+)',pct(ss.pass,ss.n)],['Terms with scores',T.length+' of 3']].map(x=>`<div class="tile"><div class="mu">${x[0]}</div><div class="big">${x[1]}</div></div>`).join('')}</div>
+ <h4>Class average and pass rate by term</h4>${tw(`<table class="dtab"><tr><th>Term</th><th class="n">Pupils</th><th class="n">Class average</th><th class="n">Pass rate</th></tr>${T.map(t=>{const x=H.ST[t.id];return`<tr><td>${esc(tlab(t))}</td><td class="n">${x.n}</td><td class="n">${fx(num(x.cavg))}</td><td class="n">${pct(x.pass,x.n)}</td></tr>`}).join('')}<tr class="sub"><td><b>Session</b></td><td class="n"><b>${ss.n}</b></td><td class="n"><b>${fx(num(ss.cavg))}</b></td><td class="n"><b>${pct(ss.pass,ss.n)}</b></td></tr></table>`)}
+ <h4>Subject averages by term</h4>${tw(`<table class="dtab"><tr><th>Subject</th>${T.map(t=>`<th class="n">${esc(tlab(t))}</th>`).join('')}<th class="n">Session</th></tr>${an.subjects.filter(u=>ss.subAvg[u.id]!=null).map(u=>`<tr><td>${esc(u.name)}</td>${T.map(t=>`<td class="n">${fx(H.ST[t.id].subAvg[u.id]==null?null:num(H.ST[t.id].subAvg[u.id]))}</td>`).join('')}<td class="n"><b>${fx(num(ss.subAvg[u.id]))}</b></td></tr>`).join('')}</table>`)}
+ <h4>Pupils ranked on the session average</h4>${tw(`<table class="dtab"><tr><th>Pos.</th><th>Pupil</th>${T.map(t=>`<th class="n">${esc(tlab(t))}</th>`).join('')}<th class="n">Session average</th><th>Grade</th></tr>${ids.map(k=>`<tr><td>${ord(ss.rank(k))}</td><td>${esc(nm(k))}</td>${T.map(t=>`<td class="n">${H.ST[t.id].avg[k]==null?'–':fx(num(H.ST[t.id].avg[k]))}</td>`).join('')}<td class="n"><b>${fx(num(ss.avg[k]))}</b></td><td>${grade(ss.avg[k])}</td></tr>`).join('')}</table>`)}
+ <p class="mu">A pupil’s session average is the mean of his or her term averages that session. Each term counts the pupils who were in this class that term.</p>`}
+// class: every session side by side
+function anAcrossHTML(){const H=D.anH,an=D.an;if(!H)return'';const ys=yearsOf(chron()).map(y=>[y,sessStats(y,H.ST,an.subjects)]).filter(x=>x[1]);
+ if(!ys.length)return'';const terms=chron().filter(t=>H.ST[t.id]&&H.ST[t.id].n);
+ return`<h3>Across sessions</h3>${terms.length>1?`<div class="chartbox">${lineSvg(terms.map(slab),[{name:'Class average',color:'var(--g1)',vals:terms.map(t=>H.ST[t.id].cavg)}])}</div>`:''}
+ ${tw(`<table class="dtab"><tr><th>Session</th><th class="n">Pupils</th><th class="n">1st term</th><th class="n">2nd term</th><th class="n">3rd term</th><th class="n">Session average</th><th class="n">Pass rate</th><th>Change</th></tr>${ys.map(([y,x],i)=>{const tv=n=>{const t=x.terms.find(z=>z.term.startsWith(n));return t?fx(num(H.ST[t.id].cavg)):'–'};return`<tr><td>${esc(y)}</td><td class="n">${x.n}</td><td class="n">${tv('1st')}</td><td class="n">${tv('2nd')}</td><td class="n">${tv('3rd')}</td><td class="n"><b>${fx(num(x.cavg))}</b></td><td class="n">${pct(x.pass,x.n)}</td><td>${i?dlt(x.cavg,ys[i-1][1].cavg):'–'}</td></tr>`}).join('')}</table>`)}
+ <h4>Subject averages by session</h4>${tw(`<table class="dtab"><tr><th>Subject</th>${ys.map(([y])=>`<th class="n">${esc(y)}</th>`).join('')}</tr>${an.subjects.filter(u=>ys.some(([,x])=>x.subAvg[u.id]!=null)).map(u=>`<tr><td>${esc(u.name)}</td>${ys.map(([,x])=>`<td class="n">${fx(x.subAvg[u.id]==null?null:num(x.subAvg[u.id]))}</td>`).join('')}</tr>`).join('')}</table>`)}
+ <p class="mu">Each session counts the pupils who were in ${esc(clab(an.cls))} that session, so this compares one year’s class with another’s.</p>`}
+// pupil: whole time in the school
+function anLifeHTML(){const P=D.anP;if(!P||P.pid!==S.an.pid)return'<p class="mu">Loading…</p>';
+ const sc=P.terms.filter(t=>t.st&&t.st.avg[P.pid]!=null),nur=P.terms.filter(t=>t.nur);
+ if(!sc.length)return`<p class="mu">No scores yet for ${esc(P.name)}.${nur.length?` Nursery terms (${nur.length}) use progress reports without scores.`:''}</p>`;
+ const sesT=t=>D.sessions.find(x=>x.id===t.r.session_id),pa=t=>t.st.avg[P.pid];
+ const life=mean(sc.map(pa)),ys=yearsOf(sc.map(sesT)),subs=P.subs.filter(u=>sc.some(t=>(t.st.per[P.pid]||{sub:{}}).sub[u.id]!=null));
+ const best=sc.reduce((a,t)=>pa(t)>pa(a)?t:a),first=sesT(P.terms[0]);
+ return`<h3>Time in the school</h3><div class="stats">${[['On the portal since',first?esc(first.term+' '+first.year):'–'],['Terms with scores',sc.length+(nur.length?` (+${nur.length} Nursery)`:'')],['Lifetime average',fx(num(life)),'Grade '+grade(life)],['Best term',fx(num(pa(best))),esc(slab(sesT(best)))]].map(x=>`<div class="tile"><div class="mu">${x[0]}</div><div class="big">${x[1]}</div><div class="mu">${x[2]||''}</div></div>`).join('')}</div>
+ ${sc.length>1?`<div class="chartbox">${lineSvg(sc.map(t=>slab(sesT(t))),[{name:P.name,color:'var(--g1)',vals:sc.map(pa)},{name:'Class average',color:'var(--gold)',vals:sc.map(t=>t.st.cavg)}])}</div>`:''}
+ <h4>Term by term</h4>${tw(`<table class="dtab"><tr><th>Term</th><th>Class</th><th class="n">Average</th><th>Grade</th><th>Position</th><th class="n">Class average</th><th>vs class</th></tr>${P.terms.map(t=>{const se=sesT(t);if(t.nur)return`<tr><td>${esc(slab(se))}</td><td>${esc(t.c?clab(t.c):'')}</td><td colspan="5" class="mu">Nursery progress report (no scores)</td></tr>`;const v=pa(t);return v==null?`<tr><td>${esc(slab(se))}</td><td>${esc(clab(t.c))}</td><td colspan="5" class="mu">No scores</td></tr>`:`<tr><td>${esc(slab(se))}</td><td>${esc(clab(t.c))}</td><td class="n"><b>${fx(num(v))}</b></td><td>${grade(v)}</td><td>${ord(t.st.rank(P.pid))} of ${t.st.n}</td><td class="n">${fx(num(t.st.cavg))}</td><td>${dlt(v,t.st.cavg)}</td></tr>`}).join('')}</table>`)}
+ <h4>Session averages</h4>${tw(`<table class="dtab"><tr><th>Session</th><th>Class</th><th class="n">Session average</th><th>Grade</th><th class="n">Class average</th></tr>${ys.map(y=>{const ts=sc.filter(t=>sesT(t).year===y),v=mean(ts.map(pa));return`<tr><td>${esc(y)}</td><td>${esc([...new Set(ts.map(t=>clab(t.c)))].join(', '))}</td><td class="n"><b>${fx(num(v))}</b></td><td>${grade(v)}</td><td class="n">${fx(num(mean(ts.map(t=>t.st.cavg))))}</td></tr>`}).join('')}</table>`)}
+ <h4>Subjects over time</h4>${tw(`<table class="dtab"><tr><th>Subject</th>${ys.map(y=>`<th class="n">${esc(y)}</th>`).join('')}<th class="n">Lifetime</th></tr>${subs.map(u=>{const v=t=>(t.st.per[P.pid]||{sub:{}}).sub[u.id];return`<tr><td>${esc(u.name)}</td>${ys.map(y=>`<td class="n">${fx(num0(mean(sc.filter(t=>sesT(t).year===y).map(v))))}</td>`).join('')}<td class="n"><b>${fx(num0(mean(sc.map(v))))}</b></td></tr>`}).join('')}</table>`)}
+ <p class="mu">Session and subject figures are means of the term scores. Position is within the class the pupil was in that term.</p>`}
+const num0=v=>v==null?null:num(v);
+function anPrintHTML(w){const an=D.an,A=S.an;if(!an||an.nur)return'';const se=D.sessions.find(x=>x.id===A.sid)||{},cl=clab(an.cls);
+ const pg=(t,sub,b)=>`<div class="dpage">${letterhead(t,sub)}${b}</div>`;
+ if(w==='term'){const box=document.querySelector('.antermprint');return pg('Class performance',cl+' · '+(se.term||'')+' '+(se.year||''),box?box.innerHTML:'')}
+ if(w==='session')return pg('Class performance: whole session',cl+' · '+se.year,anSessHTML(se.year));
+ if(w==='across')return pg('Class performance across sessions',cl,anAcrossHTML());
+ if(w==='life'){const P=D.anP;return pg('Pupil performance over time',(P?P.name+' · '+P.adm:''),anLifeHTML())}
+ if(w==='pupilterm'){const box=document.querySelector('.antermprint');return pg('Pupil performance',((D.anP||{}).name||'')+' · '+cl+' · '+(se.term||'')+' '+(se.year||''),box?box.innerHTML:'')}
+ return''}
+/* ---------- Primary 6 testimonials (admin and proprietress) ---------- */
+const NG_STATES=['Abia','Adamawa','Akwa Ibom','Anambra','Bauchi','Bayelsa','Benue','Borno','Cross River','Delta','Ebonyi','Edo','Ekiti','Enugu','Gombe','Imo','Jigawa','Kaduna','Kano','Katsina','Kebbi','Kogi','Kwara','Lagos','Nasarawa','Niger','Ogun','Ondo','Osun','Oyo','Plateau','Rivers','Sokoto','Taraba','Yobe','Zamfara','FCT Abuja'];
+const EXAMS=['NCEE','State Common Entrance','First School Leaving Certificate'],EXAM_LONG={'NCEE':'National Common Entrance Examination (NCEE)','State Common Entrance':'State Common Entrance Examination','First School Leaving Certificate':'First School Leaving Certificate Examination'};
+const thirdTerms=()=>chron().filter(x=>x.term==='3rd Term');
+async function tsLoad(){S.ts=S.ts||{};const tt=thirdTerms();if(!tt.length){D.ts={none:true};return}
+ if(!S.ts.sid||!tt.some(x=>x.id===S.ts.sid))S.ts.sid=tt[tt.length-1].id;
+ const p6=D.classes.filter(c=>c.level==='Primary 6').map(c=>c.id);
+ const ro=p6.length?await q(sb.from('roster').select('pupil_id,class_id,pupils(*)').eq('session_id',S.ts.sid).eq('status','admitted').in('class_id',p6)):[];
+ const pupils=ro.filter(r=>r.pupils).map(r=>Object.assign({},r.pupils,{cls:D.classes.find(c=>c.id===r.class_id)})).sort((a,b)=>a.full_name.localeCompare(b.full_name));
+ const ids=pupils.map(p=>p.id),tm=ids.length?await q(sb.from('testimonials').select('*').in('pupil_id',ids)):[];
+ // first and last term on the portal, for the dates of attendance
+ const order=chron().map(x=>x.id),first={};
+ for(let i=0;i<ids.length;i+=150)(await q(sb.from('roster').select('pupil_id,session_id').in('pupil_id',ids.slice(i,i+150)).neq('status','removed'))).forEach(x=>{const f=first[x.pupil_id];if(order.indexOf(x.session_id)>=0&&(!f||order.indexOf(x.session_id)<order.indexOf(f)))first[x.pupil_id]=x.session_id});
+ D.ts={sid:S.ts.sid,pupils,tm:Object.fromEntries(tm.map(t=>[t.pupil_id,t])),first};if(S.ts.pid&&!ids.includes(S.ts.pid))S.ts.pid=''}
+function aTesti(){const T=D.ts;if(!T)return'<div class="card mu">Loading…</div>';
+ if(T.none)return'<div class="card"><h2>Testimonials</h2><p>Testimonials are issued to Primary 6 pupils in the 3rd Term. There is no 3rd Term on the portal yet; add it on the Terms tab.</p></div>';
+ const se=D.sessions.find(x=>x.id===T.sid)||{},issued=T.pupils.filter(p=>(T.tm[p.id]||{}).ref);
+ const head=`<div class="card"><h2>Primary 6 testimonials</h2><p class="mu">Only pupils admitted in Primary 6 in a 3rd Term can be given a testimonial. Fill in each pupil’s details, then issue it: the reference number (CNP/TST/year/number) is given once and never reused. Printing uses the proprietress’s signature from the Signatures tab and the school’s digital stamp.</p>
+ <div class="row"><div><label for="tssid">Graduation term</label><select id="tssid" data-ch="tssid">${opts(thirdTerms().map(x=>({v:x.id,t:x.term+' '+x.year})),T.sid)}</select></div>
+ <div><button data-act="tsprintall" ${issued.length?'':'disabled'}>Print all issued (${issued.length})</button></div></div>${D.psig?'':'<p class="no">The proprietress’s signature has not been uploaded yet (Signatures tab). Testimonials will print with a blank signature line.</p>'}</div>`;
+ if(!T.pupils.length)return head+`<div class="card mu">No pupils are admitted in Primary 6 in ${esc(se.term+' '+se.year)}.</div>`;
+ const list=`<div class="card"><h3>Pupils (${T.pupils.length})</h3><div class="scroll"><table><tr><th>Pupil</th><th>Admission no.</th><th>Class</th><th>Details</th><th>Reference</th><th></th></tr>${T.pupils.map(p=>{const t=T.tm[p.id]||{},ok=t.state_origin&&t.lga&&t.conduct;
+  return`<tr><td>${esc(p.full_name)}</td><td>${esc(p.admission_no)}</td><td>${esc(clab(p.cls))}</td><td>${ok?'<span class="ok">Filled in</span>':t.pupil_id?'<span class="mu">Started</span>':'<span class="mu">Not started</span>'}</td><td>${t.ref?`<b>${esc(t.ref)}</b>`:'<span class="mu">Not issued</span>'}</td><td><button class="${S.ts.pid===p.id?'p':''}" data-act="tsopen" data-id="${p.id}">${S.ts.pid===p.id?'Open below':'Open'}</button></td></tr>`}).join('')}</table></div></div>`;
+ const p=T.pupils.find(x=>x.id===S.ts.pid);if(!p)return head+list;
+ const t=T.tm[p.id]||{},ex=t.exams||[],today=new Date().toISOString().slice(0,10);
+ const form=`<div class="card" id="tsform"><h3>${esc(p.full_name)} <span class="mu">${esc(p.admission_no)} · ${esc(clab(p.cls))}</span></h3>
+ <div class="row"><div><label for="tsst">State of origin</label><select id="tsst"><option value="">Choose…</option>${NG_STATES.map(x=>`<option ${t.state_origin===x?'selected':''}>${esc(x)}</option>`).join('')}</select></div>
+ <div><label for="tslga">Local government area</label><input id="tslga" maxlength="80" value="${esc(t.lga||'')}" placeholder="e.g. Chikun"></div></div>
+ <label for="tsoff">Offices held <span class="mu">(e.g. Class prefect 2026/2027; President, Press Club). Leave blank if none.</span></label><input id="tsoff" maxlength="400" value="${esc(t.offices||'')}">
+ <label for="tscon">Character and conduct <span class="mu">(a brief note, about 2–3 sentences)</span></label><textarea id="tscon" maxlength="900" rows="3">${esc(t.conduct||'')}</textarea>
+ <label>Examinations taken</label><div class="tsex">${EXAMS.map((x,i)=>`<label class="tsx"><input type="checkbox" id="tsex${i}" ${ex.includes(x)?'checked':''}><span>${esc(EXAM_LONG[x])}</span></label>`).join('')}</div>
+ <label for="tsexo">Other examinations <span class="mu">(optional)</span></label><input id="tsexo" maxlength="200" value="${esc(t.exams_other||'')}">
+ <div class="row"><div><label for="tsdate">Date of issue</label><input type="date" id="tsdate" value="${esc(t.issued_on||today)}" max="${today}" ${t.ref?'disabled':''}></div>
+ <div><label>Reference</label><div style="padding:8px 0"><b>${t.ref?esc(t.ref):'Given when you issue it'}</b></div></div></div>
+ <p><button data-act="tssave" data-id="${p.id}">Save details</button> <button class="p" data-act="tsissue" data-id="${p.id}">${t.ref?'Print testimonial':'Issue and print'}</button></p>
+ <p class="mu">Dates of attendance: from ${esc(p.admitted_on?fmtDate(p.admitted_on):(T.first[p.id]?termLab(T.first[p.id]):'–'))} to ${esc(se.term+' '+se.year)}${p.admitted_on?'':' (enter a “Date admitted” on the pupil’s card in Reports & PINs to show the exact date)'}.</p></div>`;
+ return head+list+form}
+function tsForm(){const st=val('tsst'),lga=(val('tslga')||'').trim(),off=(val('tsoff')||'').trim(),con=(val('tscon')||'').trim(),exo=(val('tsexo')||'').trim();
+ return{state_origin:st||null,lga:lga||null,offices:off||null,conduct:con||null,exams:EXAMS.filter((x,i)=>{const e=document.getElementById('tsex'+i);return e&&e.checked}),exams_other:exo||null}}
+async function tsSave(pid){const f=tsForm();const r=await sb.from('testimonials').upsert(Object.assign({pupil_id:pid},f),{onConflict:'pupil_id'}).select().single();
+ if(r.error){flash(/testimonials/.test(r.error.message)&&/exist|schema/.test(r.error.message)?'Testimonials need database update 15. Run it in Supabase, then try again.':r.error.message,true);return null}
+ const row=r.data||Object.assign({pupil_id:pid},D.ts.tm[pid]||{},f);D.ts.tm[pid]=row;return row}
+// the school's round stamp, drawn in stamp-pad blue
+function stampSVG(dateText){const ink='#1d3f9e',top=C.SCHOOL.toUpperCase(),id='st'+Math.random().toString(36).slice(2,8);
+ return`<svg class="stamp" viewBox="0 0 220 220" aria-label="School stamp"><defs><path id="${id}t" d="M44.5,155.9 A80,80 0 1,1 175.5,155.9"/><path id="${id}b" d="M37.9,160.5 A88,88 0 0,0 182.1,160.5"/>
+ <filter id="${id}f"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.1 1.3"/><feComposite in="SourceGraphic" operator="in"/></filter></defs>
+ <g filter="url(#${id}f)" fill="none" stroke="${ink}" transform="rotate(-8 110 110)"><circle cx="110" cy="110" r="104" stroke-width="5"/><circle cx="110" cy="110" r="97" stroke-width="1.6"/><circle cx="110" cy="110" r="62" stroke-width="1.6"/>
+ <g fill="${ink}" stroke="none" font-family="Arial,Helvetica,sans-serif" font-weight="700"><text font-size="${top.length>34?11:top.length>28?12.5:14}" letter-spacing="1"><textPath href="#${id}t" startOffset="50%" text-anchor="middle">${esc(top)}</textPath></text>
+ <text font-size="14" letter-spacing="3"><textPath href="#${id}b" startOffset="50%" text-anchor="middle">★ KADUNA ★</textPath></text>
+ <text x="110" y="100" font-size="19" text-anchor="middle" letter-spacing="2">OFFICIAL</text><line x1="62" x2="158" y1="108" y2="108" stroke="${ink}" stroke-width="1.2"/>
+ <text x="110" y="128" font-size="14" text-anchor="middle">${esc(dateText)}</text></g></g></svg>`}
+function testiHTML(p,t,T){const se=D.sessions.find(x=>x.id===T.sid)||{},he=p.gender==='Female'?'she':p.gender==='Male'?'he':'the pupil';
+ const iss=t.issued_on||new Date().toISOString().slice(0,10),dt=new Date(iss+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}),dShort=new Date(iss+'T00:00:00').toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}).toUpperCase();
+ const from=p.admitted_on?fmtDate(p.admitted_on):(T.first[p.id]?termLab(T.first[p.id]):''),exams=(t.exams||[]).map(x=>EXAM_LONG[x]||x).concat(t.exams_other?[t.exams_other]:[]);
+ const safe=u=>/^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(u||'')?u:'',sig=safe(D.psig);
+ const row=(l,v)=>`<tr><th>${l}</th><td>${v||'<span class="blank"></span>'}</td></tr>`;
+ return`<div class="dpage testi"><img class="wm" src="logo.png" alt="">
+ <div class="lh"><img src="logo.png" alt=""><div><h1>${esc(C.SCHOOL)}</h1><div class="ad">${esc(C.ADDRESS)} · ${esc(C.PHONE)} · ${esc(C.EMAIL)}</div></div></div>
+ <div class="tref"><span>Ref: <b>${esc(t.ref||'')}</b></span><span>Date of issue: <b>${esc(dt)}</b></span></div>
+ <h2 class="ttitle">Testimonial</h2>
+ <p>This is to certify that <b>${esc(p.full_name)}</b> was a pupil of ${esc(C.SCHOOL)} and completed ${esc(he==='the pupil'?'the':his(p))} primary education in this school.</p>
+ <h4>Pupil details</h4><table class="ttab">${row('Full name',esc(p.full_name))}${row('Admission number',esc(p.admission_no))}${row('State of origin',esc(t.state_origin||''))}${row('Local government area',esc(t.lga||''))}</table>
+ <h4>Academic record</h4><table class="ttab">${row('Dates of attendance',from?`${esc(from)} to ${esc(se.term+' '+se.year)}`:esc(se.term+' '+se.year))}${row('Class completed',esc(clab(p.cls)))}${row('Examinations taken',exams.length?esc(exams.join('; ')):'')}</table>
+ <h4>Involvement and conduct</h4><table class="ttab">${row('Offices held',esc(t.offices||'None'))}${row('Character and conduct',esc(t.conduct||''))}</table>
+ <p class="tclose">We wish ${esc(he==='the pupil'?'the pupil':him(p))} every success in ${esc(he==='the pupil'?'the':his(p))} future studies.</p>
+ <div class="tsign"><div class="sigc">${sig?`<img src="${sig}" alt="Signature">`:'<div class="sigsp"></div>'}<div class="sigl">Proprietress</div><div class="mu">${esc(C.SCHOOL)}</div></div><div class="stampc">${stampSVG(dShort)}</div></div>
+ <p class="tfoot">This testimonial is valid only with the school’s stamp and the proprietress’s signature. Reference ${esc(t.ref||'')}.</p></div>`}
+const his=p=>p.gender==='Female'?'her':'his',him=p=>p.gender==='Female'?'her':'him';
 function aAnalytics(){const A=S.an,an=D.an,ch=chron(),ST={},st=id=>ST[id]=ST[id]||anStats(id);
  const head=`<div class="card"><h2>Analytics</h2><div class="row"><div><label for="anc">Class</label><select id="anc" data-ch="an" data-k="cls">${opts(D.classes.map(x=>({v:x.id,t:clab(x)})),A.cls)}</select></div>
  <div><label for="ans">Term to analyse</label><select id="ans" data-ch="an" data-k="sid">${opts(ch.map(s=>({v:s.id,t:s.term+' '+s.year})),A.sid)}</select></div>
@@ -372,27 +510,31 @@ function aAnalytics(){const A=S.an,an=D.an,ch=chron(),ST={},st=id=>ST[id]=ST[id]
  <p><button class="${A.mode==='class'?'p':''}" data-act="anmode" data-m="class">Class performance</button> <button class="${A.mode==='pupil'?'p':''}" data-act="anmode" data-m="pupil">Individual pupil</button></p></div>`;
  if(!an||an.cls.id!==A.cls)return head+'<div class="card mu">Loading…</div>';
  if(an.nur)return head+'<div class="card">Analytics uses scores, so it covers the Primary classes. Nursery classes use progress reports without scores.</div>';
- const cur=st(A.sid);if(!cur.n)return head+'<div class="card mu">No scores have been entered for this class in the selected term.</div>';
+ const cur=st(A.sid);if(!cur.n)return head+'<div class="card mu">No scores have been entered for this class in the selected term.</div>'+(A.mode==='class'&&D.anH?`<div class="card">${anAcrossHTML()}</div>`:'');
  let pid=A.cmp;if(!pid){const i=ch.findIndex(s=>s.id===A.sid);for(let k=i-1;k>=0;k--)if(st(ch[k].id).n){pid=ch[k].id;break}}
  const prev=pid?st(pid):null,ps=pid&&D.sessions.find(s=>s.id===pid),pl=ps?ps.term+' '+ps.year:'previous term',terms=ch.filter(s=>st(s.id).n),name=id=>(an.pupils.find(p=>p.id===id)||{}).full_name||'';
  const tile=(l,v,sub)=>`<div class="tile"><div class="mu">${l}</div><div class="big">${v}</div><div class="mu">${sub||''}</div></div>`;
  const note='<p class="mu">Past terms use the pupils who are in this class now. If pupils were moved between classes, earlier figures reflect today’s class list.</p>';
  if(A.mode==='class'){
   const ids=Object.keys(cur.avg).sort((a,b)=>cur.avg[b]-cur.avg[a]),hi=ids[0],lo=ids[ids.length-1],pass=cur.vals.filter(v=>v>=40).length,dist={};ids.forEach(k=>{const g=grade(cur.avg[k]);dist[g]=(dist[g]||0)+1});
-  return head+`<div class="stats">${tile('Pupils scored',cur.n)}${tile('Class average',fx(num(cur.cavg)),prev?dlt(cur.cavg,prev.cavg)+' vs '+esc(pl):'')}${tile('Highest average',fx(num(cur.avg[hi])),esc(name(hi)))}${tile('Lowest average',fx(num(cur.avg[lo])),esc(name(lo)))}${tile('Pass rate (average 40+)',Math.round(100*pass/cur.n)+'%',pass+' of '+cur.n+' pupils')}</div>
+  const se=D.sessions.find(x=>x.id===A.sid)||{};
+  const pb=`<div class="card noprint"><b>Print or save as PDF:</b> <button data-act="anprint" data-w="term">This term</button> <button data-act="anprint" data-w="session">Whole session ${esc(se.year||'')}</button> <button data-act="anprint" data-w="across">All sessions</button></div>`;
+  return head+pb+`<div class="antermprint"><div class="stats">${tile('Pupils scored',cur.n)}${tile('Class average',fx(num(cur.cavg)),prev?dlt(cur.cavg,prev.cavg)+' vs '+esc(pl):'')}${tile('Highest average',fx(num(cur.avg[hi])),esc(name(hi)))}${tile('Lowest average',fx(num(cur.avg[lo])),esc(name(lo)))}${tile('Pass rate (average 40+)',Math.round(100*pass/cur.n)+'%',pass+' of '+cur.n+' pupils')}</div>
   <div class="card"><h3>Class average over time</h3>${lineSvg(terms.map(slab),[{name:'Class average',color:'var(--g1)',vals:terms.map(s=>st(s.id).cavg)}])}</div>
   <div class="card"><h3>Subjects: ${esc(pl)} and now</h3><div class="scroll"><table><tr><th>Subject</th><th>${esc(pl)}</th><th>Now</th><th>Change</th></tr>${an.subjects.filter(u=>cur.subAvg[u.id]!=null).map(u=>`<tr><td>${esc(u.name)}</td><td>${prev?fx(prev.subAvg[u.id]==null?null:num(prev.subAvg[u.id])):'–'}</td><td><b>${fx(num(cur.subAvg[u.id]))}</b></td><td>${prev?dlt(cur.subAvg[u.id],prev.subAvg[u.id]):'–'}</td></tr>`).join('')}</table></div></div>
   <div class="card"><h3>Pupils ranked</h3><div class="scroll"><table><tr><th>Pos.</th><th>Pupil</th><th>Average</th><th>Grade</th><th>${esc(pl)}</th><th>Change</th><th>vs class</th></tr>${ids.map(k=>`<tr><td>${ord(cur.rank(k))}</td><td>${esc(name(k))}</td><td><b>${fx(num(cur.avg[k]))}</b></td><td>${grade(cur.avg[k])}</td><td>${prev&&prev.avg[k]!=null?fx(num(prev.avg[k])):'–'}</td><td>${prev?dlt(cur.avg[k],prev.avg[k]):'–'}</td><td>${dlt(cur.avg[k],cur.cavg)}</td></tr>`).join('')}</table></div></div>
-  <div class="card"><h3>Grade spread</h3><p>${['A','B+','B','C','D','E'].map(g=>`<span class="chip">${g}: <b>${dist[g]||0}</b></span>`).join(' ')}</p>${note}</div>`}
+  <div class="card"><h3>Grade spread</h3><p>${['A','B+','B','C','D','E'].map(g=>`<span class="chip">${g}: <b>${dist[g]||0}</b></span>`).join(' ')}</p>${note}</div></div>
+  <div class="card">${anSessHTML(se.year)}</div><div class="card">${anAcrossHTML()}</div>`}
  const p=cur.per[A.pid],pav=cur.avg[A.pid];
  const sel=`<div class="card"><label for="anpu">Pupil</label><select id="anpu" data-ch="an" data-k="pid">${opts(an.pupils.map(x=>({v:x.id,t:x.full_name})),A.pid)}</select></div>`;
- if(!p)return head+sel+'<div class="card mu">This pupil has no scores in the selected term.</div>';
+ if(!p)return head+sel+'<div class="card mu">This pupil has no scores in the selected term.</div>'+`<div class="card">${anLifeHTML()}</div>`;
  const subs=an.subjects.filter(u=>p.sub[u.id]!=null),best=subs.slice().sort((a,b)=>p.sub[b.id]-p.sub[a.id]),pp=prev&&prev.per[A.pid];
- return head+sel+`<div class="stats">${tile('Pupil average',fx(num(pav)),'Grade '+grade(pav))}${tile('Class average',fx(num(cur.cavg)),dlt(pav,cur.cavg)+' pupil vs class')}${tile('Position',ord(cur.rank(A.pid))+' of '+cur.n)}${tile('Change vs '+esc(pl),prev&&prev.avg[A.pid]!=null?dlt(pav,prev.avg[A.pid]):'–',prev&&prev.avg[A.pid]!=null?'was '+fx(num(prev.avg[A.pid])):'no earlier scores')}</div>
+ const pbp=`<div class="card noprint"><b>Print or save as PDF:</b> <button data-act="anprint" data-w="pupilterm">This term</button> <button data-act="anprint" data-w="life">Whole time in the school</button></div>`;
+ return head+sel+pbp+`<div class="antermprint"><div class="stats">${tile('Pupil average',fx(num(pav)),'Grade '+grade(pav))}${tile('Class average',fx(num(cur.cavg)),dlt(pav,cur.cavg)+' pupil vs class')}${tile('Position',ord(cur.rank(A.pid))+' of '+cur.n)}${tile('Change vs '+esc(pl),prev&&prev.avg[A.pid]!=null?dlt(pav,prev.avg[A.pid]):'–',prev&&prev.avg[A.pid]!=null?'was '+fx(num(prev.avg[A.pid])):'no earlier scores')}</div>
  <div class="card"><h3>Pupil and class average over time</h3>${lineSvg(terms.map(slab),[{name:name(A.pid),color:'var(--g1)',vals:terms.map(s=>st(s.id).avg[A.pid]==null?null:st(s.id).avg[A.pid])},{name:'Class average',color:'var(--gold)',vals:terms.map(s=>st(s.id).cavg)}])}</div>
  <div class="card"><h3>Subjects: ${esc(pl)}, now and against the class</h3><div class="scroll"><table><tr><th>Subject</th><th>${esc(pl)}</th><th>Now</th><th>Change</th><th>Class average</th><th>vs class</th></tr>${subs.map(u=>`<tr><td>${esc(u.name)}</td><td>${pp&&pp.sub[u.id]!=null?fx(num(pp.sub[u.id])):'–'}</td><td><b>${fx(num(p.sub[u.id]))}</b></td><td>${pp?dlt(p.sub[u.id],pp.sub[u.id]):'–'}</td><td>${fx(num(cur.subAvg[u.id]))}</td><td>${dlt(p.sub[u.id],cur.subAvg[u.id])}</td></tr>`).join('')}</table></div>
  <h3 style="margin-top:14px">Pupil against class, this term</h3><p class="mu"><span class="key a"></span> pupil &nbsp; <span class="key b"></span> class average</p><div class="bars">${barsHTML(subs.map(u=>({l:u.name,a:p.sub[u.id],b:cur.subAvg[u.id]})))}</div>
- <p>${best.length?`Strongest subject: <b>${esc(best[0].name)}</b> (${fx(num(p.sub[best[0].id]))}). Needs most attention: <b>${esc(best[best.length-1].name)}</b> (${fx(num(p.sub[best[best.length-1].id]))}).`:''}</p>${note}</div>`;
+ <p>${best.length?`Strongest subject: <b>${esc(best[0].name)}</b> (${fx(num(p.sub[best[0].id]))}). Needs most attention: <b>${esc(best[best.length-1].name)}</b> (${fx(num(p.sub[best[best.length-1].id]))}).`:''}</p>${note}</div></div><div class="card">${anLifeHTML()}</div>`;
 }
 
 const XLSX_MAIN='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js',XLSX_FALLBACK='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',XLSX_FALLBACK_SRI='sha384-vtjasyidUo0kW94K5MXDXntzOJpQgBKXmE7e2Ga4LG0skTTLeBi97eFAXsqewJjw';
@@ -514,6 +656,39 @@ async function rsPerf(){const R=S.rs,src=D.sessions.find(x=>x.id===R.from);D.rs.
 async function rsLoad(){const R=S.rs,get=sid=>sid?fetchAll(()=>sb.from('roster').select('pupil_id,session_id,class_id,status,source,pupils(id,admission_no,full_name,dob)').eq('session_id',sid).order('pupil_id')):Promise.resolve([]);
  const [f,t]=await Promise.all([get(R.from),get(R.to)]);D.rs={from:f.filter(x=>x.pupils),to:t.filter(x=>x.pupils),perf:{},notes:{}};R.mv={};
  if(rsMode()==='promote'){D.rs.from.filter(x=>x.status==='admitted').forEach(x=>{const c=D.classes.find(k=>k.id===x.class_id);if(!c)return;const o=moveOpts(c);R.mv[x.pupil_id]=(o.find(y=>y.v.startsWith('p|'))||o.find(y=>y.v==='x|')).v});await rsPerf()}}
+/* ---------- printable documents (roster, analytics, testimonials) ----------
+   S.doc = { title, html, back } : shown on its own screen with Back and Print / Save as PDF. Printing uses A4. */
+function vDoc(){const D0=S.doc||{};return`<div class="noprint docbar"><button data-act="docback">← Back</button> <button class="p" data-act="print">Print or save as PDF</button><p class="mu">To save a PDF: choose “Save as PDF” as the printer. Paper A4, margins Default, “Headers and footers” off.</p></div><div class="docs">${D0.html||''}</div>`}
+function openDoc(title,html){S.doc={title,html,back:{view:S.view,tab:S.tab}};S.view='doc';render();window.scrollTo(0,0)}
+const letterhead=(title,sub)=>`<div class="lh"><img src="logo.png" alt=""><div><h1>${esc(C.SCHOOL)}</h1><div class="ad">${esc(C.ADDRESS)} · ${esc(C.PHONE)} · ${esc(C.EMAIL)}</div></div></div><div class="lhsub"><span><b>${esc(title)}</b>${sub?` · ${esc(sub)}`:''}</span><span class="lhdate">Printed ${new Date().toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'})}</span></div>`;
+function ageText(dob,at){if(!dob)return'–';const b=new Date(dob+'T00:00:00'),a=at?new Date(at):new Date();if(isNaN(b))return'–';let m=(a.getFullYear()-b.getFullYear())*12+(a.getMonth()-b.getMonth());if(a.getDate()<b.getDate())m--;if(m<0)return'–';const y=Math.floor(m/12),mm=m%12;return y+' yr'+(y===1?'':'s')+(mm?' '+mm+' mth'+(mm===1?'':'s'):'')}
+const termLab=id=>{const x=D.sessions.find(y=>y.id===id);return x?x.term+' '+x.year:''};
+const fmtDate=d=>d?new Date(d+(String(d).length===10?'T00:00:00':'')).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'';
+const lvlIdx=l=>{const i=LEVELS.indexOf(l);return i<0?99:i};
+const byClass=(a,b)=>lvlIdx(a.level)-lvlIdx(b.level)||String(a.arm).localeCompare(String(b.arm));
+
+// the pupils' roster for a term, grouped by class, with a summary by gender and by arm
+async function rosterDoc(sid,scope){const term=D.sessions.find(x=>x.id===sid);if(!term)return flash('Choose a term.',true);
+ let rows=await fetchAll(()=>sb.from('roster').select('pupil_id,class_id,status,pupils(*)').eq('session_id',sid).eq('status','admitted').order('pupil_id'));
+ const cls=Object.fromEntries(D.classes.map(c=>[c.id,c]));
+ rows=rows.filter(r=>r.pupils&&cls[r.class_id]&&(!scope||scope==='all'||(scope.startsWith('L:')?cls[r.class_id].level===scope.slice(2):r.class_id===scope)));
+ if(!rows.length)return flash('No admitted pupils for that choice and term.',true);
+ // first term on the roster, for pupils without an admission date
+ const ids=[...new Set(rows.map(r=>r.pupil_id))],first={},order=chron().map(x=>x.id);
+ for(let i=0;i<ids.length;i+=150){const all=await q(sb.from('roster').select('pupil_id,session_id').in('pupil_id',ids.slice(i,i+150)));all.forEach(x=>{const f=first[x.pupil_id];if(!f||order.indexOf(x.session_id)<order.indexOf(f))first[x.pupil_id]=x.session_id})}
+ const groups={};rows.forEach(r=>{(groups[r.class_id]=groups[r.class_id]||[]).push(r)});
+ const cids=Object.keys(groups).sort((a,b)=>byClass(cls[a],cls[b]));
+ let n=0;const body=cids.map(cid=>{const c=cls[cid],list=groups[cid].sort((a,b)=>a.pupils.full_name.localeCompare(b.pupils.full_name));
+  return`<h3 class="dgh">${esc(clab(c))} <span class="mu">(${list.length})</span></h3><table class="dtab"><tr><th>#</th><th>Name</th><th>Admission no.</th><th>Gender</th><th>Class</th><th>Age</th><th>Date admitted</th></tr>${list.map(r=>{const p=r.pupils;return`<tr><td>${++n}</td><td>${esc(p.full_name)}</td><td>${esc(p.admission_no)}</td><td>${esc(p.gender||'–')}</td><td>${esc(clab(c))}</td><td>${ageText(p.dob)}</td><td>${p.admitted_on?esc(fmtDate(p.admitted_on)):(first[p.id]?esc(termLab(first[p.id])):'–')}</td></tr>`}).join('')}</table>`}).join('');
+ // summary
+ const all=rows.map(r=>r.pupils),m=all.filter(p=>p.gender==='Male').length,f=all.filter(p=>p.gender==='Female').length,u=all.length-m-f;
+ const lv={};cids.forEach(cid=>{const c=cls[cid];(lv[c.level]=lv[c.level]||[]).push({c,n:groups[cid].length,m:groups[cid].filter(r=>r.pupils.gender==='Male').length,f:groups[cid].filter(r=>r.pupils.gender==='Female').length})});
+ const sum=`<div class="dsum"><h3>Summary</h3><table class="dtab"><tr><th>Total pupils</th><th>Male</th><th>Female</th>${u?'<th>Gender not recorded</th>':''}</tr><tr><td><b>${all.length}</b></td><td>${m}</td><td>${f}</td>${u?`<td>${u}</td>`:''}</tr></table>
+ <table class="dtab"><tr><th>Class (level)</th><th>Arm</th><th>Pupils</th><th>Male</th><th>Female</th></tr>${Object.keys(lv).sort((a,b)=>lvlIdx(a)-lvlIdx(b)).map(l=>{const a=lv[l].sort((x,y)=>String(x.c.arm).localeCompare(String(y.c.arm))),t=a.reduce((s,x)=>s+x.n,0);
+  return a.map((x,i)=>`<tr><td>${i?'':esc(l)}</td><td>${esc(x.c.arm||'–')}</td><td>${x.n}</td><td>${x.m}</td><td>${x.f}</td></tr>`).join('')+(a.length>1?`<tr class="sub"><td></td><td><b>All ${esc(l)}</b></td><td><b>${t}</b></td><td><b>${a.reduce((s,x)=>s+x.m,0)}</b></td><td><b>${a.reduce((s,x)=>s+x.f,0)}</b></td></tr>`:'')}).join('')}</table></div>`;
+ const scopeLab=!scope||scope==='all'?'Whole school':scope.startsWith('L:')?scope.slice(2):clab(cls[scope]);
+ openDoc('Pupils’ roster',`<div class="dpage">${letterhead('Pupils’ roster',scopeLab+' · '+term.term+' '+term.year)}${body}${sum}<p class="mu dnote">Age is worked out on the day of printing. Where no admission date has been entered, the first term the pupil was on the portal is shown.</p></div>`)}
+
 function aRoster(){const R=S.rs||{},ch=chron(),to=D.sessions.find(x=>x.id===R.to)||{},fr=D.sessions.find(x=>x.id===R.from)||{};if(!D.rs)return'<div class="card mu">Loading…</div>';
  const open=!!to.roster_open,mode=rsMode(),nm=(a,b)=>a.pupils.full_name.localeCompare(b.pupils.full_name),lab=s=>(s.term||'')+' '+(s.year||'');
  const toBy={},frBy={};D.rs.to.forEach(x=>(toBy[x.class_id]=toBy[x.class_id]||[]).push(x));D.rs.from.filter(x=>x.status==='admitted').forEach(x=>(frBy[x.class_id]=frBy[x.class_id]||[]).push(x));
@@ -549,15 +724,19 @@ function aRoster(){const R=S.rs||{},ch=chron(),to=D.sessions.find(x=>x.id===R.to
  <div class="row"><div><label for="rrc">Re-admit into class</label><select id="rrc">${opts([{v:'',t:'Choose a class…'}].concat(D.classes.map(c=>({v:c.id,t:clab(c)}))),RA.cls||'')}</select></div>
  <div><label><input type="checkbox" id="radmit" ${RA.admit?'checked':''}> Admit straight away</label><p class="mu" style="margin:2px 0 0">Leave unticked to let the class teacher admit them.</p></div>
  <div><button class="p" data-act="readmit" ${RA.rows.some(x=>x.p&&!(x.now&&x.now.status!=='removed'))?'':'disabled'}>Re-admit</button></div></div>`:''}</div>`;
- return head+prep+add+readmit+over}
+ const lvls=[...new Set(D.classes.map(c=>c.level))].sort((a,b)=>lvlIdx(a)-lvlIdx(b));
+ const printc=`<div class="card"><h3>Print the pupils’ roster</h3><p class="mu">Name, admission number, gender, class, age and date admitted for ${esc(lab(to))}, grouped by class, with a summary of boys, girls and pupils in each arm. Print it or save it as a PDF.</p>
+ <div class="row"><div><label for="rpsc">Which pupils</label><select id="rpsc"><option value="all">Whole school</option>${lvls.map(l=>`<option value="L:${esc(l)}">All of ${esc(l)}</option>`).join('')}${D.classes.slice().sort(byClass).map(c=>`<option value="${c.id}">${esc(clab(c))} only</option>`).join('')}</select></div>
+ <div><button class="p" data-act="rosterprint">Print roster</button></div></div></div>`;
+ return head+printc+prep+add+readmit+over}
 function aSig(){return`<div class="card"><h2>Proprietress’s signature</h2><p class="mu">Upload a clear photo or scan of the signature on plain white paper (PNG or JPG). It appears on every report card.</p>
  ${D.psig?`<p><img src="${esc(safeImg(D.psig))}" alt="Signature" style="max-height:80px;background:#fff;border:1px solid var(--bd);padding:4px"></p>`:'<p class="no">No signature uploaded yet.</p>'}
  <label for="ps">Choose image</label><input id="ps" type="file" accept="image/png,image/jpeg" data-ch="upsig" data-who="prop">${D.psig?'<p><button data-act="rmpsig">Remove signature</button></p>':''}</div>
  <div class="card"><h3>Class teachers’ signatures</h3><p class="mu">Teachers sign themselves (cursive) from their own screen. To add a teacher’s paper signature instead, open <b>Reports &amp; PINs</b>, choose the class and use “Add the teacher’s signed image”.</p></div>`}
 function aBank(){const bands=['','A','B+','B','C','D','E'].map(x=>({v:x,t:x||'Any grade'}));
- return `<div class="card"><h2>AI remark editor (Nursery section)</h2><p class="mu">Helps Nursery teachers correct spelling, grammar and tenses in their observations. Teachers always review the suggestion before it is used. It is switched on in Vercel (AI_EDITOR_ENABLED=1) with the Google key and model name.</p><p><button data-act="aitest">Test the AI connection</button></p><div id="aitestout" class="mu" role="status"></div></div>`+['teacher','proprietress'].map(k=>`<div class="card"><h2>${k==='teacher'?'Class teacher’s':'Proprietress’s'} ready-made remarks</h2><div class="scroll"><table><tr><th>Remark</th><th>Best for</th><th>In use</th></tr>
+ return `<div class="card"><h2>AI remark editor</h2><p class="mu">Helps teachers correct spelling, grammar and tenses in their remarks (Nursery subject and general remarks; Primary class teacher’s remarks), and writes the proprietress’s remark for every class. Teachers always review the suggestion before it is used. It is switched on in Vercel (AI_EDITOR_ENABLED=1) with the Google key and model name.</p><p><button data-act="aitest">Test the AI connection</button></p><div id="aitestout" class="mu" role="status"></div></div>`+['teacher','proprietress'].map(k=>`<div class="card"><h2>${k==='teacher'?'Class teacher’s':'Proprietress’s'} ready-made remarks</h2><div class="scroll"><table><tr><th>Remark</th><th>Best for</th><th>In use</th></tr>
  ${D.bank.filter(b=>b.kind===k).sort((a,b)=>a.sort-b.sort).map(b=>`<tr><td style="min-width:260px"><input data-ch="bktext" data-id="${b.id}" value="${esc(b.text)}"></td><td><select data-ch="bkband" data-id="${b.id}">${opts(bands,b.band||'')}</select></td><td><input type="checkbox" data-ch="bkact" data-id="${b.id}" ${b.active?'checked':''}></td></tr>`).join('')}</table></div>
- <div class="row"><div><label>Add a remark</label><input id="nb${k}"></div><div><label>Best for</label><select id="nbb${k}">${opts(bands,'')}</select></div><div><button class="p" data-act="addbank" data-k="${k}">Add remark</button></div></div></div>`).join('')+'<p class="mu">For Primary classes, teachers and the proprietress are offered only the remarks that match the pupil’s <b>Grand total grade</b> (the grade in the last row of the report card’s Grade column). Remarks marked “Any grade” are offered for Nursery progress reports. <b>Names and he/she are filled in automatically</b> when a remark is chosen for a pupil: write <b>{name}</b>, <b>{he}</b>, <b>{his}</b>, <b>{him}</b> or <b>{himself}</b> (capitalised at the start of a sentence: {He}, {His}), or simply “he/she” or “his/her”; a remark that starts with a verb, such as “Is making steady progress”, becomes “Aisha is making steady progress”. Pupils without a recorded gender get their first name instead of he or she. Make sure each grade has a few remarks. Edits save when you leave the box. Remarks are switched off, not deleted, so old reports are never changed. Pupils’ saved remarks stay as they were written.</p>'}
+ <div class="row"><div><label>Add a remark</label><input id="nb${k}"></div><div><label>Best for</label><select id="nbb${k}">${opts(bands,'')}</select></div><div><button class="p" data-act="addbank" data-k="${k}">Add remark</button></div></div></div>`).join('')+'<p class="mu">For Primary classes, teachers and the proprietress are offered only the remarks that match the pupil’s <b>Grand total grade</b> (the grade in the last row of the report card’s Grade column). <b>The bank is now used only in the Nursery section</b>; Primary teachers and the proprietress write Primary remarks with the AI editor instead. Remarks marked “Any grade” are offered for Nursery progress reports. <b>Names and he/she are filled in automatically</b> when a remark is chosen for a pupil: write <b>{name}</b>, <b>{he}</b>, <b>{his}</b>, <b>{him}</b> or <b>{himself}</b> (capitalised at the start of a sentence: {He}, {His}), or simply “he/she” or “his/her”; a remark that starts with a verb, such as “Is making steady progress”, becomes “Aisha is making steady progress”. Pupils without a recorded gender get their first name instead of he or she. Make sure each grade has a few remarks. Edits save when you leave the box. Remarks are switched off, not deleted, so old reports are never changed. Pupils’ saved remarks stay as they were written.</p>'}
 function fitReports(){const PH=(297-36)*96/25.4*0.985;
  document.querySelectorAll('.pw').forEach(pw=>{const paper=pw.firstElementChild,rc=paper.querySelector('.rc');if(!rc)return;
   if(pw.closest('.phone')){paper.style.transform='';pw.style.width='';pw.style.height='';rc.style.setProperty('--fit','1');return}   // phone view: the report flows to fit the screen
@@ -571,14 +750,14 @@ function render(){
  $('header.top').classList.remove('open');
  const staff=['login','teacher','admin'].includes(S.view)||(S.view==='report'&&S.from==='admin');
  $('#foot').innerHTML=staff?`This portal is powered by ${esc(C.POWERED_BY)}. For technical problems, contact ${esc(C.TECH_SUPPORT)} (staff only).`:`Powered by ${esc(C.POWERED_BY)}`;
- const v={login:vLogin,report:vReport,teacher:vTeacher,admin:vAdmin}[S.view];
+ const v={login:vLogin,report:vReport,teacher:vTeacher,admin:vAdmin,doc:vDoc}[S.view];
  app.innerHTML=(S.msg?`<div class="msg noprint ${S.bad?'bad':''}" role="status">${esc(S.msg)}</div>`:'')+v();
  document.querySelectorAll('[data-chk]').forEach(showChk);fitReports();labelTables();centreTab();stripArrows();
 }
 /* ---------- phones ---------- */
 // Below 720px wide, ordinary tables show one card per row; each cell is labelled with its column heading (CSS shows it).
 // Tables marked "grid" (score entry, subject ticks) keep their columns.
-function labelTables(root){(root||app).querySelectorAll('table:not(.grid)').forEach(t=>{if(t.closest('.rc'))return;t.classList.add('stk');
+function labelTables(root){(root||app).querySelectorAll('table:not(.grid)').forEach(t=>{if(t.closest('.rc')||t.closest('.docs'))return;t.classList.add('stk');
  let hs=null;[...t.rows].forEach(r=>{if(r.querySelector('th')&&!r.querySelector('td')){hs=[...r.cells].map(c=>c.textContent.trim());r.classList.add('hd');return}
   if(hs)[...r.cells].forEach((c,i)=>{if(hs[i]&&!c.dataset.l)c.dataset.l=hs[i]})})})}
 // keep the current step/tab visible in the swipeable strip
@@ -634,7 +813,8 @@ function aiInner(p,f,s){
  <div><h4>${mode} by the AI${st.editing?' (you are editing it)':''}</h4>${st.editing?`<textarea rows="4" data-in="aiedit" data-chk spellcheck="true" lang="en-GB" ${at} aria-label="Edit the suggestion">${esc(st.edit)}</textarea><div class="chk"></div>`:`<div class="box sug">${esc(st.sug)}</div>`}</div></div>
  ${st.notes?`<p class="note">${esc(st.notes)}</p>`:''}
  <div class="bar-btns">${st.editing?`<button class="p" data-act="aiuse" ${at}>Use this version</button><button data-act="aicancel" ${at}>Cancel editing</button>`:`<button class="p" data-act="aiaccept" ${at}>Accept</button><button data-act="aiedit" ${at}>Continue editing</button><button data-act="aigo" data-m="${st.mode==='rewrite'?'rewrite':'polish'}" ${at}>${st.mode==='rewrite'?'Rewrite again':'Polish again'}</button><button data-act="aireject" ${at}>Reject</button>`}</div>`}
-const btns0=(at,dis)=>`<div class="bar-btns"><button class="p" data-act="aigo" data-m="generate" ${at} ${dis}>✨ Write with AI</button></div><p class="mu">The AI reads this pupil’s subject remarks and general remark from the class teacher, and drafts the proprietress’s remark. Nothing changes until you accept it.</p>`;
+const headSrc=()=>D.a&&D.a.level&&sectionOf(D.a.level)==='Primary'?'The AI reads this pupil’s scores, grades, class averages, position in class and the class teacher’s remark, and drafts the proprietress’s remark.':'The AI reads this pupil’s subject remarks and general remark from the class teacher, and drafts the proprietress’s remark.';
+const btns0=(at,dis)=>`<div class="bar-btns"><button class="p" data-act="aigo" data-m="generate" ${at} ${dis}>✨ Write with AI</button></div><p class="mu">${headSrc()} Nothing changes until you accept it.</p>`;
 function aiHeadInner(st,btns,at){
  if(!st)return btns;
  if(st.status==='loading')return btns+'<p class="mu" role="status">Reading the teacher’s remarks and writing… this can take up to 20 seconds.</p>';
@@ -674,7 +854,7 @@ function aiBatchInner(f,B){if(!AI.st||!AI.st.enabled||!AI.st.configured||aiLocke
 function aiBatchBody(f,B){const s=f==='subject'?T.subj:'',ready=Object.entries(T.ai||{}).filter(([k,v])=>v.status==='ready'&&k.endsWith('|'+f+'|'+(s||''))).length;
  if(f==='head'){const empty=aiBoxes('head').filter(t=>!t.value.trim()).length;
   if(B&&B.running)return`<p role="status"><b>AI is writing proprietress’s remarks: ${B.done} of ${B.total}</b> (${B.ok} ready${B.failed?', '+B.failed+' could not be done':''}). You can read and accept them below while it works.</p><p class="mu">Keep this page open. ${esc(B.note||'')}</p><div class="bar-btns"><button data-act="aistop">Stop</button></div>`;
-  return`<p><b>Proprietress’s remarks with AI.</b> The AI drafts each pupil’s remark from the class teacher’s subject and general remarks. Check each draft, then accept it, edit it, write it again or reject it.</p>
+  return`<p><b>Proprietress’s remarks with AI.</b> ${headSrc()} Check each draft, then accept it, edit it, write it again or reject it.</p>
  ${B&&B.msg?`<p class="${B.bad?'no':'ok'}" role="status">${esc(B.msg)}</p>`:''}
  <div class="bar-btns"><button data-act="aibatch" data-f="head" data-m="generate" ${empty?'':'disabled'}>Write for ${empty} pupil${empty===1?'':'s'} without a remark</button>${ready?`<button class="p" data-act="aiacceptall" data-f="head">Accept all ${ready} draft${ready>1?'s':''}</button>`:''}</div>
  <p class="mu">Pupils who already have a proprietress’s remark are skipped. To replace one, use “Write with AI” under that pupil.</p>`}
@@ -778,11 +958,13 @@ const ACT={
  onemove(b){const list=S.tab==='prog'?T.d.pupils.filter(p=>T.d.E[p.id+'|'+T.subj]):T.d.pupils,i=list.findIndex(p=>p.id===T.cur),nx=list[i+Number(b.dataset.d)];if(nx){T.cur=nx.id;render();oneTop()}},
  onejumpto(b){T.cur=b.dataset.p;render();oneTop()},
  rview(b){S.paper=b.dataset.v==='paper';render();window.scrollTo(0,0)},
+ docback(){const b=(S.doc&&S.doc.back)||{view:'admin'};S.view=b.view;if(b.tab)S.tab=b.tab;render();window.scrollTo(0,0)},
+ async rosterprint(){await rosterDoc(S.rs.to,val('rpsc')||'all')},
  menu(b){const h=$('header.top'),o=h.classList.toggle('open');b.setAttribute('aria-expanded',o?'true':'false')},
  async login(){const {error}=await sb.auth.signInWithPassword({email:val('e'),password:$('#pw').value});if(error)return flash('Login failed: '+error.message,true);S.msg='';logEvent('LOGIN');await boot()},
  async logout(why){if(Object.keys(PEND).length&&!(await flushSaves(4000))&&why!=='idle'&&!confirm('Some typing has not been saved yet (no internet?). Log out anyway and lose it?'))return;if(ME)await logEventWait(why==='idle'?'IDLE_LOGOUT':'LOGOUT');await sb.auth.signOut();ME=null;D={};T={};S={view:'login',msg:''};render()},
  toparent(){S.view='parent';S.msg='';render()},
- async tab(b){S.tab=b.dataset.t;S.msg='';T.rn=null;if(S.tab==='activity'&&ME.role==='admin'){if(!S.al||S.al.rows===null)render();await alLoad(false)}if(S.tab==='teachers'&&ME.role==='admin'){try{const r=await sb.rpc('activity_last_seen');D.seen=Object.fromEntries((r.data||[]).map(x=>[x.user_id,x.last_at]))}catch(e){}}if(S.tab==='roster'&&ME.role==='admin')await rsInit();if(S.tab==='analytics'&&ME.role==='admin'&&(!D.an||D.an.cls.id!==S.an.cls||D.an.sid!==S.an.sid))await anLoad();render()},
+ async tab(b){S.tab=b.dataset.t;S.msg='';T.rn=null;if(S.tab==='activity'&&ME.role==='admin'){if(!S.al||S.al.rows===null)render();await alLoad(false)}if(S.tab==='teachers'&&ME.role==='admin'){try{const r=await sb.rpc('activity_last_seen');D.seen=Object.fromEntries((r.data||[]).map(x=>[x.user_id,x.last_at]))}catch(e){}}if(S.tab==='roster'&&ME.role==='admin')await rsInit();if(S.tab==='testi'&&ME.role==='admin')await tsLoad();if(S.tab==='analytics'&&ME.role==='admin'&&(!D.an||D.an.cls.id!==S.an.cls||D.an.sid!==S.an.sid))await anLoad();render()},
  async pw(){const p=await askPassword('Type your new password.');if(!p)return;if(p.length<10)return flash('Password must be at least 10 characters.',true);const {error}=await sb.auth.updateUser({password:p});flash(error?error.message:'Password changed.',!!error)},
  async claim(){const [l,a]=val('lv').split('|');await q(sb.rpc('claim_class',{lvl:l,a}));await tInit();flash('Class set.')},
  async setterm(){localStorage.setItem('sid',val('ts'));await tInit();flash('Term set.')},
@@ -838,7 +1020,16 @@ const ACT={
  async export(){try{await exportAll()}catch(e){flash(e.message,true)}},
  async template(){try{await makeTemplate()}catch(e){flash(e.message,true)}},
  async runimport(){try{await runImport()}catch(e){flash(e.message,true)}},
- anmode(b){S.an.mode=b.dataset.m;render()},
+ async anmode(b){S.an.mode=b.dataset.m;if(S.an.mode==='pupil'&&D.an&&!D.an.nur&&S.an.pid&&(!D.anP||D.anP.pid!==S.an.pid))await anPupLoad(S.an.pid);render()},
+ async tsopen(b){S.ts.pid=b.dataset.id;render();const f=document.getElementById('tsform');if(f&&f.scrollIntoView)f.scrollIntoView({behavior:'smooth',block:'start'})},
+ async tssave(b){if(await tsSave(b.dataset.id)){flash('Details saved.')}},
+ async tsissue(b){const pid=b.dataset.id,T=D.ts,p=T.pupils.find(x=>x.id===pid);const t0=await tsSave(pid);if(!t0)return;
+  if(!t0.state_origin||!t0.lga||!t0.conduct)return flash('Please fill in the state of origin, local government area and the conduct note first.',true);
+  if(!t0.ref){const d=val('tsdate')||new Date().toISOString().slice(0,10);const r=await sb.rpc('issue_testimonial',{p_pupil:pid,p_session:T.sid,p_date:d});if(r.error)return flash(r.error.message,true);
+   T.tm[pid]=Object.assign({},t0,{ref:r.data.ref,issued_on:r.data.issued_on})}
+  openDoc('Testimonial',testiHTML(p,T.tm[pid],T))},
+ async tsprintall(){const T=D.ts,ps=T.pupils.filter(p=>(T.tm[p.id]||{}).ref);if(!ps.length)return;openDoc('Testimonials',ps.map(p=>testiHTML(p,T.tm[p.id],T)).join(''))},
+ async anprint(b){const h=anPrintHTML(b.dataset.w);if(h)openDoc('Analytics',h)},
  async delpupil(b){const p=D.a.pupils.find(x=>x.id===b.dataset.id);if(!p||!confirm('Permanently delete '+p.full_name+' with all scores, remarks and PINs in every term? This cannot be undone. Export to Excel first if you may need the data.'))return;
   await q(sb.from('pupils').delete().eq('id',p.id));D.an=null;await aLoad();flash(p.full_name+' deleted.')},
  async delclass(){const c=D.classes.find(x=>x.id===S.acls),n=D.a.pupils.length;
@@ -921,8 +1112,10 @@ const CH={
  async assign(t){await q(sb.from('classes').update({teacher_id:t.value||null}).eq('id',t.dataset.id));const c=D.classes.find(x=>x.id===t.dataset.id);if(c)c.teacher_id=t.value||null;render()},
  async resume(t){await q(sb.from('sessions').update({resume_date:t.value||null}).eq('id',t.dataset.id));const s=D.sessions.find(x=>x.id===t.dataset.id);if(s)s.resume_date=t.value||null;render()},
  async xlfile(t){if(!t.files[0])return;try{const r=await parseImport(t.files[0]);S.im=r;S.imKeys=r.keys;render()}catch(e){flash(e.message,true)}},
- async an(t){S.an[t.dataset.k]=t.value;if(t.dataset.k==='cls'||t.dataset.k==='sid'){if(t.dataset.k==='cls')S.an.pid='';await anLoad()}render()},
+ async tssid(t){S.ts.sid=t.value;S.ts.pid='';D.ts=null;render();await tsLoad();render()},
+ async an(t){S.an[t.dataset.k]=t.value;if(t.dataset.k==='cls'||t.dataset.k==='sid'){if(t.dataset.k==='cls')S.an.pid='';await anLoad()}else if(t.dataset.k==='pid'&&D.an&&!D.an.nur)await anPupLoad(t.value);render()},
  async alf(t){S.al[t.dataset.k]=t.value;S.al.rows=null;render();await alLoad(false);render()},
+ async admdate(t){const p=(D.a.pupils||[]).find(x=>x.id===t.dataset.id),v=t.value||null;const r=await sb.from('pupils').update({admitted_on:v}).eq('id',t.dataset.id);if(r.error)return flash(/admitted_on/.test(r.error.message)?'The admission date needs database update 15. Run it in Supabase, then try again.':r.error.message,true);if(p)p.admitted_on=v;flash('Date admitted saved'+(p?' for '+p.full_name:'')+'.')},
  async gender(t){if(!t.value)return;const sid=S.view==='admin'?S.asid:T.sid,list=S.view==='admin'?D.a.pupils:T.d.pupils,p=list.find(x=>x.id===t.dataset.id);
   const g=await q(sb.rpc('set_pupil_gender',{p_pupil:t.dataset.id,p_session:sid,p_gender:t.value}));if(p)p.gender=g;flash('Gender saved'+(p?' for '+p.full_name:'')+'.');render()},
  async dob(t){await q(sb.from('pupils').update({dob:t.value||null}).eq('id',t.dataset.id));const p=T.d.pupils.find(x=>x.id===t.dataset.id);if(p)p.dob=t.value||null},

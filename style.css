@@ -272,3 +272,69 @@ th .sh{display:none}
 @media print{#savest{display:none!important}}
 
 button.busy{opacity:.7;cursor:progress}
+
+/* ================= printable documents: roster, analytics, testimonials ================= */
+.docbar{margin-bottom:12px}
+.docs .dpage{background:#fff;color:#111;max-width:900px;margin:0 auto 18px;padding:18px 22px;border-radius:12px;box-shadow:var(--sh);font-family:Georgia,'Times New Roman',serif;font-size:14px;line-height:1.4}
+.docs .lh{display:flex;gap:14px;align-items:center;border-bottom:3px double #1c2b5a;padding-bottom:8px}
+.docs .lh img{height:62px}
+.docs .lh h1{margin:0;font-size:22px;color:#1c2b5a;letter-spacing:.3px}
+.docs .lh .ad{font-size:12px;color:#333}
+.docs .lhsub{display:flex;flex-wrap:wrap;gap:6px;justify-content:space-between;margin:8px 0 12px;font-size:14px}
+.docs .lhdate{color:#555;font-size:12px}
+.docs .dgh{margin:14px 0 6px;font-size:16px;color:#1c2b5a}
+.docs table.dtab{width:100%;border-collapse:collapse;margin:0 0 10px;font-size:13px}
+.docs table.dtab th,.docs table.dtab td{border:1px solid #888;padding:4px 6px;text-align:left;vertical-align:top}
+.docs table.dtab th{background:#e8ecf4}
+.docs table.dtab tr.sub td{background:#f3f5fa}
+.docs table.dtab td.n,.docs table.dtab th.n{text-align:right;font-variant-numeric:tabular-nums}
+.docs .dsum{margin-top:14px;break-inside:avoid;page-break-inside:avoid}
+.docs .dsum h3{margin:6px 0;color:#1c2b5a}
+.docs .dnote{font-size:11px;margin-top:8px}
+.docs .mu{color:#555}
+.docs .chartbox{break-inside:avoid;page-break-inside:avoid;margin:8px 0 12px}
+.docs .chartbox svg{width:100%;height:auto}
+@media (max-width:720px){
+ .docs .dpage{padding:12px;border-radius:10px;font-size:13px}
+ .docs .lh img{height:44px}.docs .lh h1{font-size:17px}
+ .docs table.dtab{display:block;overflow-x:auto;white-space:nowrap}
+}
+@media print{
+ .docbar{display:none!important}
+ .docs .dpage{box-shadow:none;border-radius:0;max-width:none;margin:0;padding:0;font-size:11.5pt}
+ .docs .dpage+.dpage{break-before:page;page-break-before:always}
+ .docs table.dtab{display:table;white-space:normal;font-size:10pt}
+ .docs table.dtab tr{break-inside:avoid;page-break-inside:avoid}
+ .docs .dgh{break-after:avoid;page-break-after:avoid}
+ @page{size:A4;margin:14mm 12mm}
+}
+
+/* testimonial: one A4 page with a large faint badge behind the text */
+.docs .dpage.testi{position:relative;overflow:hidden;min-height:1000px;font-size:15px}
+.docs .testi .wm{position:absolute;left:50%;top:52%;width:70%;max-width:560px;transform:translate(-50%,-50%);opacity:.07;pointer-events:none;z-index:0}
+.docs .testi>*:not(.wm){position:relative;z-index:1}
+.docs .testi .tref{display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;margin:10px 0 4px;font-size:13.5px}
+.docs .testi .ttitle{text-align:center;letter-spacing:6px;text-transform:uppercase;color:#1c2b5a;margin:14px 0 10px;font-size:24px;text-decoration:underline;text-underline-offset:6px}
+.docs .testi h4{margin:14px 0 4px;color:#1c2b5a;font-size:14px;text-transform:uppercase;letter-spacing:1px}
+.docs .testi table.ttab{width:100%;border-collapse:collapse}
+.docs .testi table.ttab th{width:34%;text-align:left;font-weight:normal;color:#444;padding:5px 8px 5px 0;vertical-align:top;border-bottom:1px dotted #999}
+.docs .testi table.ttab td{padding:5px 0;border-bottom:1px dotted #999;font-weight:600}
+.docs .testi .blank{display:inline-block;min-width:220px}
+.docs .testi .tclose{margin-top:16px}
+.docs .testi .tsign{display:flex;justify-content:space-between;align-items:flex-end;margin-top:26px;gap:16px}
+.docs .testi .sigc{min-width:220px}
+.docs .testi .sigc img{max-height:70px;max-width:220px;display:block}
+.docs .testi .sigsp{height:60px}
+.docs .testi .sigl{border-top:1.5px solid #222;padding-top:3px;font-weight:700;width:220px}
+.docs .testi .stampc{width:170px}
+.docs .testi .stamp{width:170px;height:170px;opacity:.88;mix-blend-mode:multiply}
+.docs .testi .tfoot{font-size:11px;color:#555;margin-top:18px;border-top:1px solid #ccc;padding-top:6px}
+@media (max-width:720px){.docs .dpage.testi{min-height:0;font-size:13.5px}.docs .testi .stampc,.docs .testi .stamp{width:120px;height:120px}.docs .testi .sigc{min-width:0}.docs .testi .sigl{width:160px}}
+@media print{
+ .docs .dpage.testi{min-height:0;height:269mm;font-size:12pt;break-inside:avoid;page-break-inside:avoid}
+ .docs .testi .wm{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .docs .testi .stamp{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+.tsex{margin:4px 0 8px}
+.tsex label.tsx{display:flex;align-items:center;gap:10px;margin:6px 0;font-weight:normal;cursor:pointer}
+.tsex label.tsx input{width:20px;height:20px;margin:0;flex:none}

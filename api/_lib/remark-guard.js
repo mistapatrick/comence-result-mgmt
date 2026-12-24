@@ -11,6 +11,7 @@ function levelGroup(level) {
   if (l === 'Playgroup' || l === 'Playgroup II') return 'Playgroup';
   if (l === 'Pre-Nursery' || l === 'Pre-Nursery II') return 'Pre-Nursery';
   if (l === 'Nursery 1' || l === 'Nursery 2') return 'Nursery';
+  if (/^Primary [1-6]$/.test(l)) return 'Primary';   // Primary: the general remark and the proprietress's remark only
   return null;
 }
 

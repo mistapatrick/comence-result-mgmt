@@ -376,3 +376,28 @@ When a pupil is added (teacher or admin), the new admission number is the **smal
 - To see the retired numbers: in the Supabase SQL Editor run `select * from retired_admission_numbers order by admission_no;`.
 
 No app change is needed. Check with `tests/db-update14.test.sql` (in `tests/run-db-tests.sh`).
+
+## Primary AI remarks, roster printout, wider analytics and testimonials (update 15)
+
+Run `supabase/update-15-roster-print-testimonials.sql` once, after update 14.
+
+**Primary remarks**
+- The remark bank is no longer used in the Primary section, for teachers or the proprietress. Primary teachers write their own general remark; the AI editor can polish or rewrite it, and the teacher accepts, edits or rejects the result.
+- The proprietress's remark for Primary pupils is written by the AI from the report card: each subject's score, grade and class average, the overall average and grade, the position in class (mentioned only when it is a credit to the pupil) and the class teacher's remark. Accept, edit, write again or reject, as in the Nursery section. The Nursery section is unchanged (bank and AI both available).
+- Update 15 lets the database store AI suggestions for Primary classes; without it, saving a Primary AI suggestion fails.
+
+**Pupils' roster printout** (School roster tab, "Print the pupils' roster")
+- Whole school, one level (all arms) or one class, for the chosen term. Columns: name, admission number, gender, class, age (worked out on the day of printing), date admitted. Grouped by class, with a summary of boys, girls (and any with no gender recorded), and pupils in each arm with a total for each level.
+- **Date admitted:** new pupils get the day they were added. For pupils already on the portal it is blank until the admin types it on the pupil's card (Reports & PINs); until then the printout shows the first term the pupil was on the portal.
+
+**Analytics**
+- Class performance now also shows the **whole session** (class average and pass rate term by term, subject averages term by term, pupils ranked on the session average) and **across sessions** (each school year side by side, subject averages by session, trend chart). Each term counts the pupils who were in that class that term.
+- Individual pupil now also shows the pupil's **whole time in the school**: every term with class, average, grade, position and class average; session averages; subjects over time; lifetime average.
+- Print or save as PDF: this term, the whole session, all sessions, or a pupil's lifetime record.
+
+**Primary 6 testimonials** (new Testimonials tab, admin and proprietress only)
+- Lists pupils admitted in Primary 6 in a 3rd Term. For each: state of origin, local government area, offices held, a conduct note, examinations taken (NCEE, State Common Entrance, First School Leaving Certificate, plus "other") and the date of issue.
+- "Issue and print" gives the reference number **CNP/TST/<graduation year>/<001>**. Numbers run per graduation year, are given once, and are never reused, even if a pupil is later deleted. Issuing again returns the same number. Issues are written to the audit log.
+- The printout (one A4 page): letterhead and logo, reference and date of issue, a large faint school badge behind the text, pupil details, dates of attendance, class completed, examinations, offices held, conduct, the proprietress's uploaded signature and the school's round blue digital stamp (school name and KADUNA around a double ring, OFFICIAL and the date of issue in the centre). "Print all issued" prints every issued testimonial for that term.
+
+Checks: `tests/db-update15.test.sql` (in `tests/run-db-tests.sh`) and `node tests/admin.test.js`.

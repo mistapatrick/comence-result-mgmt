@@ -28,6 +28,7 @@ global.fetch = async (url, opt = {}) => {
   if (path.startsWith('/rest/v1/remarks?')) return J(st.rem ? [st.rem] : []);
   if (path.startsWith('/rest/v1/pupil_subjects')) return J(st.enrolled ? [{ subject_id: SUBJ, subjects: { name: 'Number Work' } }] : []);
   if (path.startsWith('/rest/v1/rpc/ai_usage_counts')) return J([st.counts]);
+  if (path.startsWith('/rest/v1/rpc/admin_report')) return st.report ? J(st.report) : J({ message: 'not found' }, false, 400);
   if (path === '/rest/v1/remark_suggestions' && m === 'POST') { log.inserts.push(JSON.parse(opt.body)); return st.insertFails ? J({}, false, 403) : J([{ id: id(900) }]); }
   if (path === '/rest/v1/ai_usage' && m === 'POST') { log.usage.push(JSON.parse(opt.body)); return J({}); }
   log.ghost.push(m + ' ' + path); return J([], false, 404);
@@ -206,8 +207,31 @@ const reply = (text) => async () => J({ candidates: [{ finishReason: 'STOP', con
   r = await call(ADM, head());
   A('HEAD: a wrong pronoun for the recorded gender is flagged to the proprietress', r.c === 200 && /recorded as a girl/.test(r.j.notes));
   delete pupils.nur.gender;
+  // ---- Primary: the proprietress's remark from the report card
+  st.report = { rows: [{ subject: 'Mathematics', total: 88.5, grade: 'A', class_avg: 61.2 }, { subject: 'English Language', total: 74, grade: 'B', class_avg: 63 }, { subject: 'Basic Science', total: 52, grade: 'C', class_avg: 58.4 }], average: 71.5, average_grade: 'B', position: 3, class_size: 28 };
+  st.rem = { teacher_remark: 'Chidi is attentive and helpful in class.', days_present: 55, days_open: 60 };
+  st.gemini = headReply('[CHILD] has had a very good term, with an excellent result in Mathematics and good work in English Language, taking 3rd position in a class of 28. Basic Science needs more attention next term. Keep it up.');
+  log.gemini.length = 0;
   r = await call(ADM, head({ pupil_id: pupils.pri.id }));
-  A('HEAD: Primary classes are not covered (Nursery section only)', r.c === 403 && r.j.code === 'NOT_AVAILABLE');
+  const pp = log.gemini[0] && log.gemini[0].body.contents[0].parts[0].text, psys = log.gemini[0] && JSON.stringify(log.gemini[0].body);
+  A('PRIMARY HEAD: the admin gets a proprietress\'s remark for a Primary pupil, name put back', r.c === 200 && r.j.ok && /^Chidi has had a very good term/.test(r.j.edited_remark));
+  A('PRIMARY HEAD: the AI is given each subject\'s score, grade and class average, the overall average, the position and the teacher\'s remark',
+    /Mathematics: 88.5 out of 100, grade A, class average 61.2/.test(pp) && /Overall: average 71.5, overall grade B/.test(pp) && /Position in class: 3 out of 28 pupils/.test(pp) && /Class teacher's remark: \[CHILD\] is attentive/.test(pp));
+  A('PRIMARY HEAD: the Primary instructions are used (verdict, strongest and weakest subjects, position only as a credit)', /end-of-term report card/.test(psys) && /strongest subjects/.test(psys) && /position in class when it is a credit/.test(psys));
+  A('PRIMARY HEAD: PRIVACY: no name or admission number is sent', !/Chidi|Okoro|CNP\//.test(psys));
+  st.gemini = headReply('[CHILD] has had a very good term, scoring 95 in Mathematics and good work in English Language. Keep it up.');
+  r = await call(ADM, head({ pupil_id: pupils.pri.id }));
+  A('PRIMARY HEAD: a score the report card does not show (95) is refused', r.c === 502 && r.j.code === 'UNSUPPORTED_CLAIM');
+  const keepRep = st.report; st.report = { rows: [], average: null };
+  r = await call(ADM, head({ pupil_id: pupils.pri.id }));
+  A('PRIMARY HEAD: no scores yet: the admin is told why and nothing is sent', r.c === 400 && r.j.code === 'NO_SCORES');
+  st.report = keepRep; st.rem = null;
+  // ---- Primary: the teacher's general remark can be polished; subject remarks are not a Primary thing
+  st.gemini = reply(JSON.stringify({ edited_remark: '[CHILD] is a good boy who works hard in class, but he talks too much.', editing_mode: 'polish', class_level: 'Primary', notes: '' })); log.gemini.length = 0;
+  r = await call(T1, sug({ pupil_id: pupils.pri.id, field: 'general', subject_id: undefined, text: 'chidi is a good boy he work hard in class but talk too much' }));
+  A('PRIMARY: a Primary teacher\'s general remark can now be polished (name put back)', r.c === 200 && r.j.ok && /^Chidi is a good boy/.test(r.j.edited_remark) && /Primary: this is the class teacher's general remark/.test(log.gemini[0].body.contents[0].parts[0].text));
+  r = await call(T1, sug({ pupil_id: pupils.pri.id }));
+  A('PRIMARY: a subject remark for a Primary pupil is still refused', r.c === 403 && r.j.code === 'NOT_AVAILABLE');
   r = await call(ADM, head({ mode: 'polish' }));
   A('HEAD: only the "generate" mode is accepted for the proprietress\'s remark', r.c === 400 && r.j.code === 'BAD_INPUT');
   st.prog = null; st.rem = null; st.gemini = polite;

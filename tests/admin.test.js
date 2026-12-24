@@ -1,5 +1,6 @@
 // Run with:  NODE_PATH=/path/to/node_modules node tests/admin.test.js     (needs: npm install jsdom@24)
 // Loads the real page script in a simulated browser, signed in as the admin, with a small in-memory stand-in for the database.
+// Also: the roster printout, date admitted, session/lifetime analytics with printouts, and Primary 6 testimonials.
 // Checks: the proprietress's AI remark (Accept / Edit / Write again / Reject, whole class), ready-made remarks with the right
 // name and he/she, the activity log's parent lines, and "Re-admit by admission number" on the School roster tab.
 const { JSDOM } = require('jsdom'); const fs = require('fs'); const path = require('path');
@@ -19,9 +20,9 @@ function seed() {
     remark_bank: [{ id: 'b1', kind: 'proprietress', band: null, text: 'Is making steady progress. Needs to practise writing at home.', sort: 1, active: true },
       { id: 'b2', kind: 'proprietress', band: null, text: 'He/she is a joy to have in school.', sort: 2, active: true }],
     settings: [], submissions: [{ class_id: 'cn', session_id: 's1', status: 'submitted' }], teacher_signatures: [], scores: [], pupil_subjects: [],
-    pupils: [P('p1', 'Aisha Bello', 'Female', 'CNP/26/0001'), P('p2', 'Musa Danjuma', 'Male', 'CNP/26/0002'), P('p3', 'Chris Okafor', null, 'CNP/26/0003'), P('p9', 'Grace Audu', 'Female', 'CNP/24/0009')],
+    pupils: [P('p1', 'Aisha Bello', 'Female', 'CNP/26/0001'), P('p2', 'Musa Danjuma', 'Male', 'CNP/26/0002'), P('p3', 'Chris Okafor', null, 'CNP/26/0003'), P('p9', 'Grace Audu', 'Female', 'CNP/24/0009'), P('p5', 'Chidi Okoro', 'Male', 'CNP/26/0005')],
     roster: [{ pupil_id: 'p1', session_id: 's1', class_id: 'cn', status: 'admitted', source: 'teacher' }, { pupil_id: 'p2', session_id: 's1', class_id: 'cn', status: 'admitted', source: 'teacher' },
-      { pupil_id: 'p3', session_id: 's1', class_id: 'cn', status: 'admitted', source: 'teacher' }, { pupil_id: 'p9', session_id: 's0', class_id: 'cn', status: 'admitted', source: 'teacher' }],
+      { pupil_id: 'p3', session_id: 's1', class_id: 'cn', status: 'admitted', source: 'teacher' }, { pupil_id: 'p9', session_id: 's0', class_id: 'cn', status: 'admitted', source: 'teacher' }, { pupil_id: 'p5', session_id: 's1', class_id: 'cp', status: 'admitted', source: 'teacher' }],
     remarks: [{ pupil_id: 'p2', session_id: 's1', teacher_remark: 'Musa is lively.', head_remark: 'Already written by hand.' }],
     progress_remarks: [{ pupil_id: 'p1', subject_id: 'sl', session_id: 's1', remark: 'Aisha enjoys rhymes.' }],
     activity_log: [
@@ -35,9 +36,9 @@ function boot() {
   const w = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'https://x.test/' }).window; w.scrollTo = () => {};
   w.APP_CONFIG = { SUPABASE_URL: 'https://x.supabase.co', SUPABASE_ANON_KEY: 'k', SCHOOL: 'S', ADDRESS: 'A', PHONE: '1', EMAIL: 'e' };
   const db = seed(), calls = [], ai = { reply: null, asked: [] };
-  const match = (row, f) => f.every(([op, c, v]) => op === 'eq' ? String(row[c]) === String(v) : op === 'in' ? v.map(String).includes(String(row[c])) : op === 'is' ? row[c] == v : true);
+  const match = (row, f) => f.every(([op, c, v]) => op === 'eq' ? String(row[c]) === String(v) : op === 'in' ? v.map(String).includes(String(row[c])) : op === 'is' ? row[c] == v : op === 'neq' ? String(row[c]) !== String(v) : true);
   const chain = t => { const st = { f: [], op: 'read', sel: '*', one: false }; const o = {
-    select: s => { st.sel = s || '*'; return o; }, eq: (c, v) => { st.f.push(['eq', c, v]); return o; }, in: (c, v) => { st.f.push(['in', c, v]); return o; }, is: (c, v) => { st.f.push(['is', c, v]); return o; },
+    select: s => { st.sel = s || '*'; return o; }, eq: (c, v) => { st.f.push(['eq', c, v]); return o; }, in: (c, v) => { st.f.push(['in', c, v]); return o; }, neq: (c, v) => { st.f.push(['neq', c, v]); return o; }, is: (c, v) => { st.f.push(['is', c, v]); return o; },
     order: () => o, range: () => o, limit: () => o, gte: () => o, lte: () => o, maybeSingle: () => { st.one = true; return o; }, single: () => { st.one = true; return o; },
     update: v => { st.op = 'update'; st.v = v; return o; }, insert: v => { st.op = 'insert'; st.v = v; return o; }, upsert: (v, opt) => { st.op = 'upsert'; st.v = v; st.opt = opt; return o; }, delete: () => { st.op = 'delete'; return o; },
     then: (res, rej) => Promise.resolve().then(() => {
@@ -55,8 +56,8 @@ function boot() {
   w.eval(JS + ';window.__t={S,T,D,render,aInit,aLoad,rsInit,ACT,CH,setME:v=>{ME=v}}');
   return { w, db, calls, ai, t: w.__t, app: w.document.getElementById('app'), doc: w.document };
 }
-async function admin(tab) {
-  const e = boot(); await sleep(30); e.t.setME({ id: 'a1', full_name: 'Mrs Owner', role: 'admin', is_super: true });
+async function admin(tab, mut) {
+  const e = boot(); if (mut) mut(e.db); await sleep(30); e.t.setME({ id: 'a1', full_name: 'Mrs Owner', role: 'admin', is_super: true });
   e.w.__sess = { access_token: 'tok', user: { id: 'a1' } };
   e.t.S.view = 'admin'; e.t.S.asid = 's1'; e.t.S.acls = 'cn'; await e.t.aInit(); e.t.S.tab = tab || 'reports'; e.t.render(); await sleep(80); return e;
 }
@@ -98,7 +99,8 @@ const panel = (e, p) => [...e.doc.querySelectorAll('.ai')].find(x => x.dataset.p
   await e.t.ACT.aiacceptall({ dataset: { f: 'head' } }); await sleep(900);
   A('HEAD: Accept all fills both empty remarks and leaves the hand-written one alone', /^AI remark/.test(head(e, 'p1').value) && /^AI remark/.test(head(e, 'p3').value) && head(e, 'p2').value === 'Already written by hand.');
   e.t.S.acls = 'cp'; await e.t.aLoad(true); e.t.render(); await sleep(50);
-  A('HEAD: Primary classes do not get the AI writer (Nursery section only)', !e.doc.querySelector('.ai[data-f="head"]') && !e.doc.querySelector('[data-aib="head"]'));
+  A('HEAD: Primary classes now get the AI writer too, with the whole-class bar', !!e.doc.querySelector('.ai[data-f="head"]') && !!e.doc.querySelector('[data-aib="head"]') && /scores, grades, class averages, position/.test(e.app.textContent));
+  A('BANK: Primary has no ready-made proprietress list and no "Suggest" button any more', !e.doc.querySelector('select[data-ch="pick"][data-kind="proprietress"]') && !e.doc.querySelector('[data-act="suggest"][data-kind="proprietress"]'));
 
   // ---------- Ready-made remarks get the name and the right he/she ----------
   e = await admin();
@@ -147,6 +149,86 @@ const panel = (e, p) => [...e.doc.querySelectorAll('.ai')].find(x => x.dataset.p
   e.db.rpc = { issue_pin: () => 'ABCD2345' };
   const pb = btn(e, 'pin'); if (pb) { pb.disabled = false; pb.click(); pb.click(); pb.click(); await sleep(80); }
   A('DOUBLE TAP: tapping "Issue PIN" three times issues ONE PIN', !!pb && e.calls.filter(c => c.t === 'rpc:issue_pin').length === 1);
+
+  // ---------- Roster printout ----------
+  const more = db => {
+    db.classes.push({ id: 'c6', level: 'Primary 6', arm: 'Rima', teacher_id: null });
+    db.pupils.find(p => p.id === 'p2').admitted_on = '2025-09-08';
+    db.pupils.push({ id: 'p7', full_name: 'Ada Eze', gender: 'Female', admission_no: 'CNP/25/0007', dob: '2019-03-02', active: true },
+      { id: 'p8', full_name: 'Bola Ade', gender: 'Male', admission_no: 'CNP/20/0008', dob: '2014-06-01', active: true, admitted_on: '2020-09-14' },
+      { id: 'p4', full_name: 'Primary Five Kid', gender: 'Male', admission_no: 'CNP/21/0004', dob: '2015-01-01', active: true });
+    db.roster.push({ pupil_id: 'p7', session_id: 's1', class_id: 'cp', status: 'admitted' }, { pupil_id: 'p5', session_id: 's0', class_id: 'cp', status: 'admitted' },
+      { pupil_id: 'p8', session_id: 's0', class_id: 'c6', status: 'admitted' }, { pupil_id: 'p4', session_id: 's0', class_id: 'cp', status: 'admitted' });
+    db.scores.push({ pupil_id: 'p5', subject_id: 'sm', session_id: 's1', ca: 30, exam: 50, total: 80 }, { pupil_id: 'p7', subject_id: 'sm', session_id: 's1', ca: 20, exam: 40, total: 60 },
+      { pupil_id: 'p5', subject_id: 'sm', session_id: 's0', ca: 30, exam: 40, total: 70 }, { pupil_id: 'p4', subject_id: 'sm', session_id: 's0', ca: 10, exam: 20, total: 30 });
+    db.testimonials = [];
+  };
+  e = await admin('roster', more); await e.t.rsInit(); e.t.render(); await sleep(30);
+  A('ROSTER: the School roster tab has "Print roster" with a choice of whole school, a level or one class', !!btn(e, 'rosterprint') && !!e.doc.querySelector('#rpsc option[value="all"]') && !!e.doc.querySelector('#rpsc option[value="L:Nursery 1"]') && !!e.doc.querySelector('#rpsc option[value="cn"]'));
+  e.t.S.rs.to = 's1'; e.doc.getElementById('rpsc').value = 'all'; await e.t.ACT.rosterprint(); await sleep(30);
+  let dtx = e.app.textContent;
+  A('ROSTER: it opens a printable page with Back and "Print or save as PDF"', e.t.S.view === 'doc' && !!btn(e, 'docback') && !!btn(e, 'print') && /Pupils’ roster/.test(dtx));
+  A('ROSTER: each pupil shows name, admission number, gender, class and age', /Aisha Bello/.test(dtx) && /CNP\/26\/0001/.test(dtx) && /Female/.test(dtx) && /Nursery 1/.test(dtx) && /\d+ yrs?/.test(dtx));
+  A('ROSTER: date admitted shows the date when entered, otherwise the first term on the portal', /8 Sept? 2025/.test(dtx) && /1st Term 2026\/2027/.test(dtx));
+  const sumT = e.doc.querySelector('.dsum').textContent;
+  A('ROSTER: the summary counts boys, girls and pupils with no gender recorded (2 boys, 2 girls, 1 not recorded of 5)', /Total pupils/.test(sumT) && [...e.doc.querySelector('.dsum table').rows[1].cells].map(c => c.textContent).join('|') === '5|2|2|1');
+  A('ROSTER: the summary lists each class with its arm and number of pupils', /Nursery 1/.test(sumT) && /Primary 1/.test(sumT));
+  A('ROSTER: the page tables stay tables on phones (not turned into cards)', !e.doc.querySelector('.docs table.stk'));
+  e.doc.getElementById('app').dispatchEvent(new e.w.Event('x')); await e.t.ACT.docback(); await sleep(20);
+  A('ROSTER: Back returns to the School roster tab', e.t.S.view === 'admin' && e.t.S.tab === 'roster');
+  e.t.S.rs.to = 's1'; e.t.render(); e.doc.getElementById('rpsc').value = 'cp'; await e.t.ACT.rosterprint(); await sleep(30);
+  A('ROSTER: choosing one class prints only that class', /Chidi Okoro/.test(e.app.textContent) && !/Aisha Bello/.test(e.app.textContent));
+
+  // ---------- Date admitted on the admin pupil card ----------
+  e = await admin('reports', more); e.calls.length = 0;
+  const ad = e.doc.querySelector('input[data-ch="admdate"][data-id="p1"]');
+  A('ADMITTED: each pupil card on Reports & PINs has a "Date admitted" box', !!ad);
+  if (ad) { ad.value = '2024-09-09'; await e.t.CH.admdate(ad); }
+  A('ADMITTED: changing it saves the date for that pupil', e.calls.some(c => c.t === 'pupils' && c.op === 'update' && c.v.admitted_on === '2024-09-09' && c.f.some(f => f[2] === 'p1')));
+
+  // ---------- Analytics: session, across sessions, lifetime ----------
+  e = await admin('analytics', more); e.t.S.an.cls = 'cp'; e.t.S.an.sid = 's1'; e.t.S.an.mode = 'class'; await e.t.ACT.tab({ dataset: { t: 'analytics' } }); await sleep(60);
+  let at = e.app.textContent;
+  A('ANALYTICS: class view adds "Whole session" (term by term, ranked on the session average)', /Whole session 2026\/2027/.test(at) && /Pupils ranked on the session average/.test(at));
+  A('ANALYTICS: class view adds "Across sessions" comparing each session', /Across sessions/.test(at) && /2025\/2026/.test(at) && /Subject averages by session/.test(at));
+  A('ANALYTICS: last session\'s class average is worked out from the pupils who were in the class then (70 and 30 → 50)', [...e.doc.querySelectorAll('table')].some(t => [...t.rows].some(r => /^2025\/2026/.test(r.cells[0] && r.cells[0].textContent) && r.textContent.includes('50'))));
+  A('ANALYTICS: print buttons for this term, the whole session and all sessions', ['term', 'session', 'across'].every(w => e.doc.querySelector('[data-act="anprint"][data-w="' + w + '"]')));
+  await e.t.ACT.anprint({ dataset: { w: 'across' } }); await sleep(20);
+  A('ANALYTICS: "All sessions" opens a printable page with the letterhead', e.t.S.view === 'doc' && /Class performance across sessions/.test(e.app.textContent) && !!e.doc.querySelector('.docs .lh img'));
+  await e.t.ACT.docback(); await sleep(20);
+  A('ANALYTICS: Back returns to Analytics', e.t.S.view === 'admin' && e.t.S.tab === 'analytics');
+  e.t.S.an.pid = 'p5'; await e.t.ACT.anmode({ dataset: { m: 'pupil' } }); await sleep(40);
+  at = e.app.textContent;
+  A('ANALYTICS: pupil view adds the pupil\'s whole time in the school, term by term with class and position', /Time in the school/.test(at) && /Term by term/.test(at) && /1st of 2/.test(at) && /2025\/2026/.test(at));
+  A('ANALYTICS: lifetime average is the mean of the term averages (70 and 80 → 75)', /Lifetime average\s*75/.test(at));
+  await e.t.ACT.anprint({ dataset: { w: 'life' } }); await sleep(20);
+  A('ANALYTICS: the pupil\'s lifetime record prints with name and admission number', e.t.S.view === 'doc' && /Pupil performance over time/.test(e.app.textContent) && /Chidi Okoro · CNP\/26\/0005/.test(e.app.textContent));
+
+  // ---------- Primary 6 testimonials ----------
+  e = await admin('reports', more);
+  e.db.rpc = { issue_testimonial: a => ({ ref: 'CNP/TST/2026/001', issued_on: a.p_date, new: true }) };
+  await e.t.ACT.tab({ dataset: { t: 'testi' } }); await sleep(60);
+  let tx = e.app.textContent;
+  A('TESTI: a Testimonials tab lists only Primary 6 pupils of the 3rd Term', /Primary 6 testimonials/.test(tx) && /Bola Ade/.test(tx) && !/Primary Five Kid/.test(tx) && !/Aisha Bello/.test(tx));
+  A('TESTI: only 3rd Terms can be chosen', [...e.doc.querySelectorAll('#tssid option')].every(o => /3rd Term/.test(o.textContent)));
+  await e.t.ACT.tsopen({ dataset: { id: 'p8' } }); await sleep(20);
+  A('TESTI: the form asks for state, LGA, offices, conduct, examinations and date of issue', ['tsst', 'tslga', 'tsoff', 'tscon', 'tsex0', 'tsex1', 'tsex2', 'tsexo', 'tsdate'].every(id => e.doc.getElementById(id)));
+  e.calls.length = 0; await e.t.ACT.tsissue({ dataset: { id: 'p8' } }); await sleep(20);
+  A('TESTI: it will not issue without state, LGA and conduct', !e.calls.some(c => c.t === 'rpc:issue_testimonial') && /fill in the state of origin/.test(e.app.textContent));
+  e.doc.getElementById('tsst').value = 'Kaduna'; e.doc.getElementById('tslga').value = 'Chikun'; e.doc.getElementById('tsoff').value = 'Head boy';
+  e.doc.getElementById('tscon').value = 'Bola is honest, hard-working and kind.'; e.doc.getElementById('tsex0').checked = true; e.doc.getElementById('tsex2').checked = true; e.doc.getElementById('tsexo').value = 'Kaduna State Scholarship Exam';
+  e.db.testimonials = []; await e.t.ACT.tsissue({ dataset: { id: 'p8' } }); await sleep(30);
+  const iss = e.calls.find(c => c.t === 'rpc:issue_testimonial');
+  A('TESTI: details are saved, then a reference is requested for this pupil and 3rd Term', e.calls.some(c => c.t === 'testimonials' && c.op === 'upsert' && c.v.state_origin === 'Kaduna' && c.v.exams.join() === 'NCEE,First School Leaving Certificate') && iss && iss.args.p_pupil === 'p8' && iss.args.p_session === 's0');
+  tx = e.app.textContent;
+  A('TESTI: the testimonial opens with letterhead, reference and date of issue', e.t.S.view === 'doc' && /CNP\/TST\/2026\/001/.test(tx) && /Date of issue/.test(tx) && !!e.doc.querySelector('.testi .lh img'));
+  A('TESTI: pupil details: full name, admission number, state and LGA', /Bola Ade/.test(tx) && /CNP\/20\/0008/.test(tx) && /Kaduna/.test(tx) && /Chikun/.test(tx));
+  A('TESTI: academic record: dates of attendance, class completed and examinations', /14 Sept? 2020 to 3rd Term 2025\/2026/.test(tx) && /Primary 6 Rima|Primary 6 \(Rima\)|Primary 6 · Rima|Primary 6 Rima/.test(tx.replace(/\s+/g, ' ')) && /National Common Entrance Examination/.test(tx) && /First School Leaving Certificate Examination/.test(tx) && /Kaduna State Scholarship Exam/.test(tx));
+  A('TESTI: offices held and the conduct note', /Head boy/.test(tx) && /honest, hard-working/.test(tx));
+  A('TESTI: a large faint school badge sits behind the text', !!e.doc.querySelector('.testi img.wm[src="logo.png"]'));
+  const stamp = e.doc.querySelector('.testi svg.stamp');
+  A('TESTI: a round blue stamp with the school name, KADUNA, OFFICIAL and the date', !!stamp && /KADUNA/.test(stamp.textContent) && /OFFICIAL/.test(stamp.textContent) && /2026|20\d\d/.test(stamp.textContent) && stamp.innerHTML.includes('#1d3f9e') && stamp.querySelectorAll('circle').length >= 2);
+  A('TESTI: uses he/him for a boy', /We wish him every success in his future studies/.test(tx));
 
   console.log(ok ? 'ALL_PASS (' + n + ' checks)' : 'SOME_FAIL'); process.exit(ok ? 0 : 1);
 })().catch(err => { console.log('FAIL crashed: ' + (err && err.stack)); process.exit(1); });

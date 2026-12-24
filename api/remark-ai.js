@@ -17,7 +17,7 @@ const MSG = {
   DISABLED: 'The AI editor has not been switched on yet. You can keep writing your remarks as usual.',
   NOT_CONFIGURED: 'The AI editor is not set up yet. You can keep writing your remarks as usual.',
   NOT_ALLOWED: 'You cannot use the AI editor for this pupil.',
-  NOT_AVAILABLE: 'The AI editor is only available for Playgroup, Pre-Nursery and Nursery classes.',
+  NOT_AVAILABLE: 'The AI editor is not available for this class or this kind of remark.',
   LOCKED: 'This class has been submitted, so remarks can no longer be changed.',
   BAD_INPUT: 'Something was not right with that request. Please reload the page and try again.',
   TOO_SHORT: 'Type your observation first (at least a few words), then use the AI editor.',
@@ -37,11 +37,12 @@ const MSG = {
   SAVE_FAILED: 'The suggestion could not be recorded, so it was not shown. Please try again.',
   UNAUTHORISED: 'Please log in again.',
   ADMIN_ONLY: 'Only the admin and the proprietress can write the proprietress’s remark with the AI.',
+  NO_SCORES: 'This pupil has no scores for this term yet, so there is nothing for the AI to work from.',
   NO_SOURCE: 'There are no class teacher remarks for this pupil yet, so there is nothing for the AI to work from. Ask the class teacher to write the subject remarks first.',
   SOURCE_PERSONAL: 'One of the teacher’s remarks for this pupil contains a phone number, email address, date or admission number. Please remove it from the remark first.'
 };
 const HTTP = { DISABLED: 503, NOT_CONFIGURED: 503, NOT_ALLOWED: 403, NOT_AVAILABLE: 403, LOCKED: 409, BAD_INPUT: 400, TOO_SHORT: 400, TOO_LONG: 400, PERSONAL_DATA: 400,
-  LIMIT_USER: 429, LIMIT_DAY: 429, TOO_FAST: 429, QUOTA: 429, UNAVAILABLE: 502, TIMEOUT: 504, BAD_REPLY: 502, UNCHANGED: 502, UNSUPPORTED_CLAIM: 502, TOO_DIFFERENT: 502, BLOCKED: 502, SAVE_FAILED: 500, UNAUTHORISED: 401, ADMIN_ONLY: 403, NO_SOURCE: 400, SOURCE_PERSONAL: 400 };
+  LIMIT_USER: 429, LIMIT_DAY: 429, TOO_FAST: 429, QUOTA: 429, UNAVAILABLE: 502, TIMEOUT: 504, BAD_REPLY: 502, UNCHANGED: 502, UNSUPPORTED_CLAIM: 502, TOO_DIFFERENT: 502, BLOCKED: 502, SAVE_FAILED: 500, UNAUTHORISED: 401, ADMIN_ONLY: 403, NO_SOURCE: 400, NO_SCORES: 400, SOURCE_PERSONAL: 400 };
 const PROVIDER_TO_USER = { AUTH: 'UNAVAILABLE', MODEL: 'UNAVAILABLE', NOT_CONFIGURED: 'NOT_CONFIGURED' };
 
 const recent = new Map();   // brief double-click guard (per server instance; the page also blocks double clicks)
@@ -125,6 +126,7 @@ module.exports = async (req, res) => {
     if (!ros || !ros.classes || !ros.pupils) return fail('NOT_ALLOWED');
     const group = G.levelGroup(ros.classes.level);
     if (!group) return fail('NOT_AVAILABLE');
+    if (group === 'Primary' && field !== 'general') return fail('NOT_AVAILABLE');   // Primary has no subject remarks to edit
     const sub = (await get('submissions?class_id=eq.' + enc(ros.class_id) + '&session_id=eq.' + enc(b.session_id) + '&select=status'))[0];
     if (sub && sub.status !== 'draft') return fail('LOCKED');
     let subjectName = null;
@@ -194,13 +196,27 @@ module.exports = async (req, res) => {
       const group = G.levelGroup(ros.classes.level);
       if (!group) return fail('NOT_AVAILABLE');
       const name = ros.pupils.full_name, gender = ros.pupils.gender || null;
-      // what the class teacher wrote this term
-      const prog = await get('progress_remarks?pupil_id=eq.' + enc(b.pupil_id) + '&session_id=eq.' + enc(b.session_id) + '&select=remark,subjects(name,sort)');
       const rem = (await get('remarks?pupil_id=eq.' + enc(b.pupil_id) + '&session_id=eq.' + enc(b.session_id) + '&select=teacher_remark,days_present,days_open'))[0] || {};
-      const sources = prog.filter(x => x.remark && x.remark.trim()).sort((x, y) => ((x.subjects || {}).sort || 0) - ((y.subjects || {}).sort || 0))
-        .map(x => ({ label: (x.subjects && x.subjects.name) || 'Subject', text: G.cleanInput(x.remark).slice(0, 600) }));
-      if (rem.teacher_remark && rem.teacher_remark.trim()) sources.push({ label: 'Class teacher\'s general remark', text: G.cleanInput(rem.teacher_remark).slice(0, 800) });
-      if (!sources.length) return fail('NO_SOURCE');
+      let sources = [];
+      if (group === 'Primary') {
+        // the pupil's report card, as the school prints it (scores, grades, class averages, position)
+        const rr = await rest('rpc/admin_report', { method: 'POST', body: JSON.stringify({ p: b.pupil_id, s: b.session_id }) });
+        const rep = rr.ok ? await rr.json().catch(() => null) : null;
+        const rows = (rep && Array.isArray(rep.rows)) ? rep.rows.filter(x => x && x.total != null) : [];
+        if (!rows.length) return fail('NO_SCORES');
+        const n = v => (v == null || v === '' ? null : Math.round(Number(v) * 10) / 10);
+        rows.forEach(x => sources.push({ label: String(x.subject || 'Subject').slice(0, 60), text: n(x.total) + ' out of 100, grade ' + (x.grade || '-') + (x.class_avg != null ? ', class average ' + n(x.class_avg) : '') }));
+        if (rep.average != null) sources.push({ label: 'Overall', text: 'average ' + n(rep.average) + (rep.average_grade ? ', overall grade ' + rep.average_grade : '') });
+        if (rep.position && rep.class_size) sources.push({ label: 'Position in class', text: rep.position + ' out of ' + rep.class_size + ' pupils' });
+        if (rem.teacher_remark && rem.teacher_remark.trim()) sources.push({ label: 'Class teacher\'s remark', text: G.cleanInput(rem.teacher_remark).slice(0, 800) });
+      } else {
+        // what the class teacher wrote this term
+        const prog = await get('progress_remarks?pupil_id=eq.' + enc(b.pupil_id) + '&session_id=eq.' + enc(b.session_id) + '&select=remark,subjects(name,sort)');
+        sources = prog.filter(x => x.remark && x.remark.trim()).sort((x, y) => ((x.subjects || {}).sort || 0) - ((y.subjects || {}).sort || 0))
+          .map(x => ({ label: (x.subjects && x.subjects.name) || 'Subject', text: G.cleanInput(x.remark).slice(0, 600) }));
+        if (rem.teacher_remark && rem.teacher_remark.trim()) sources.push({ label: 'Class teacher\'s general remark', text: G.cleanInput(rem.teacher_remark).slice(0, 800) });
+        if (!sources.length) return fail('NO_SOURCE');
+      }
       if (rem.days_open) sources.push({ label: 'Attendance', text: 'present ' + (rem.days_present || 0) + ' of ' + rem.days_open + ' days' });
       if (sources.some(s => G.findPersonalData(s.text))) return fail('SOURCE_PERSONAL');
       sources.forEach(s => { s.text = G.deidentify(s.text, name).text; });

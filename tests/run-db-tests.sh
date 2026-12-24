@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rebuilds a THROW-AWAY database from your SQL files and runs the database tests (updates 9 to 14).
+# Rebuilds a THROW-AWAY database from your SQL files and runs the database tests (updates 9 to 15).
 # Needs psql and a local PostgreSQL server you can create databases on. Never point this at your live Supabase.
 #   sh tests/run-db-tests.sh            (set PGHOST, PGPORT, PGUSER if needed)
 cd "$(dirname "$0")/.." || exit 1
@@ -18,5 +18,7 @@ done
   psql -q -v ON_ERROR_STOP=1 -f supabase/update-13-idempotency.sql >/dev/null 2>&1 || echo "FAIL could not apply update 13"
   psql -q -f tests/db-update13.test.sql 2>&1
   psql -q -v ON_ERROR_STOP=1 -f supabase/update-14-fill-admission-gaps.sql >/dev/null 2>&1 || echo "FAIL could not apply update 14"
-  psql -q -f tests/db-update14.test.sql 2>&1; } | grep -E "PASS|FAIL" | sed 's/^.*NOTICE:  //' | tee /tmp/db-test-output.txt
+  psql -q -f tests/db-update14.test.sql 2>&1
+  psql -q -v ON_ERROR_STOP=1 -f supabase/update-15-roster-print-testimonials.sql >/dev/null 2>&1 || echo "FAIL could not apply update 15"
+  psql -q -f tests/db-update15.test.sql 2>&1; } | grep -E "PASS|FAIL" | sed 's/^.*NOTICE:  //' | tee /tmp/db-test-output.txt
 echo; echo "passed: $(grep -c '^PASS' /tmp/db-test-output.txt)   failed: $(grep -c '^FAIL' /tmp/db-test-output.txt)"
