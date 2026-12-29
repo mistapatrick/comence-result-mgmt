@@ -401,3 +401,34 @@ Run `supabase/update-15-roster-print-testimonials.sql` once, after update 14.
 - The printout (one A4 page): letterhead and logo, reference and date of issue, a large faint school badge behind the text, pupil details, dates of attendance, class completed, examinations, offices held, conduct, the proprietress's uploaded signature and the school's round blue digital stamp (school name and KADUNA around a double ring, OFFICIAL and the date of issue in the centre). "Print all issued" prints every issued testimonial for that term.
 
 Checks: `tests/db-update15.test.sql` (in `tests/run-db-tests.sh`) and `node tests/admin.test.js`.
+
+## School fees and the store (update 16, plus the fee tracker import)
+
+**Install, in this order**
+1. Run `supabase/update-16-fees-and-store.sql` once in Supabase SQL Editor (after update 15).
+2. Run `supabase/import-fees-2026-2027.sql` once. It loads the live fee tracker: 22 fee items for 2026/2027, 238 Term 1 bills (₦14,194,650), 283 receipts (₦11,545,900, receipt numbers kept), 15 store items (no stock) and 13 lines for the admin to check. It stops without loading anything if an admission number in the matching file is not in the portal. The last line shows the totals so you can compare them with the workbook.
+3. Run `supabase/fees-2nd-term-2026-2027.sql` once. It sets the 2nd Term fees to the approved schedules (returning: Playgroup/Pre-Nursery ₦48,800, Nursery 1-2 ₦49,800, Primary ₦53,700; new: ₦96,600, ₦97,600, ₦98,600, ₦100,400) and stops the fee tracker's fees applying to the 2nd Term. The last lines show the totals by class.
+4. Push the app files (`index.html`, `app.js`, `finance.js`, `style.css`, `api/finance-ai.js`, `api/teachers.js`) to GitHub. Vercel redeploys.
+5. Create the bursar's account: Academics > Accounts & classes > Account type **Bursar**.
+
+**Who sees what**
+- Admin and super admin: after logging in, a home screen with **Academics** (the results portal as before) and **Financial**. Every screen has Back and Home buttons.
+- Bursar: goes straight to Financial. Receives payments, creates bills, ticks optional items (Lesson, school wears) on a pupil's bill, sees debtors, prints receipts and lists, and runs the store (receive stock, sell to pupils and parents, issue to teachers and cleaners). The bursar cannot set fees, give discounts, delete bills, cancel receipts or correct stock counts; those are the admin's.
+- Teachers see nothing of the fees or the store.
+
+**Financial area**
+- **Overview:** billed, collected, owing, arrears from earlier terms, by class, by payment method, latest receipts.
+- **Receive payment:** find a pupil by name or admission number; see this term's bill, paid, balance, earlier arrears and total outstanding; record a payment and print a receipt (parent's copy and school copy). A payment is never recorded twice, even if the button is pressed again on a weak connection. Payment history, fees statement.
+- **Bills:** create the term's bills for every admitted pupil without one. New pupils (first bill ever, not on an earlier roster) get the new-pupil items and school wears; staff children are billed at the staff-child amounts.
+- **Debtors & paid:** owing, paid nothing, paid in full, or owing from earlier terms; by term or whole session; by class; printable.
+- **Receipts:** collections for a day or a date range, by method; printable collections report for the admin to check.
+- **Fee setup (admin):** fees per session, with terms, classes, and amounts for new, returning and staff-child pupils; copy from the previous session; print a fee schedule for any term and pupil type.
+- **Store:** stock levels, low-stock warnings, stock value; sell, issue, receive; stock report; recent movements. Stock can never go below zero.
+- **AI analyst:** fee payment compliance for a term, or store performance. The AI receives class totals and counts only (no pupil names), and any statement with a figure not in the school's records is removed. Uses the same Gemini settings as the remark editor.
+- **Import check (admin):** the doubtful name matches and merged duplicate bills from the fee tracker, with Correct or Move fees.
+
+**Report cards and progress reports** now show the school fees line from Financial: this term's bill, amount paid, anything owed from earlier terms and the total outstanding (or the credit). For a pupil with no bill, the typed "Fees outstanding" is used as before.
+
+**3rd Term:** the 3rd Term still uses the fee tracker's amounts. Check them on Fee setup before creating 3rd Term bills (a fee with a different amount in one term can be added again with only that term ticked).
+
+Checks: `tests/db-update16.test.sql` (in `tests/run-db-tests.sh`), `node tests/finance.test.js`, `node tests/finance-ai.test.js`. The import is rebuilt from the workbooks with `python3 tools/make-fee-import.py`.

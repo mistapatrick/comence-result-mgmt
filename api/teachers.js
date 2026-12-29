@@ -70,7 +70,7 @@ module.exports = async (req, res) => {
     };
 
     if (b.action === 'create') {
-      const role = b.role === 'admin' ? 'admin' : 'teacher';
+      const role = b.role === 'admin' ? 'admin' : b.role === 'bursar' ? 'bursar' : 'teacher';
       if (role === 'admin' && !sup) return fail(403, 'Only the super admin can create admin accounts.');
       const email = String(b.email || '').trim().toLowerCase(), name = String(b.full_name || '').trim();
       if (email.length > 120 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(400, 'Enter a valid email address.');

@@ -66,12 +66,12 @@ function pstat(d,p,ctx){
  if(!p.dob)m.push('date of birth');
  if(!subs.length)m.push('no subjects selected');else if(done<subs.length)m.push((nur?'subject remarks':'scores')+' incomplete ('+done+'/'+subs.length+')');
  if(!r.teacher_remark)m.push(nur?'general remarks':'class teacher’s remark');if(!r.head_remark)m.push('proprietress’s remark');
- if(r.fees_outstanding==null)m.push('fees outstanding');if(!ctx.resume)m.push('resumption date');
+ if(r.fees_outstanding==null&&!(ctx.billed&&ctx.billed.has(p.id)))m.push('fees outstanding');if(!ctx.resume)m.push('resumption date');
  if(!ctx.tsig)m.push('class teacher’s signature');if(!ctx.psig)m.push('proprietress’s signature');
  return{subs:subs.length,done,miss:m};
 }
 const hasSig=s=>!!(s&&(s.image||s.typed_name));
-const ctxFor=(d,ses)=>({resume:ses&&ses.resume_date,tsig:hasSig(d.sig),psig:!!D.psig});
+const ctxFor=(d,ses)=>({resume:ses&&ses.resume_date,tsig:hasSig(d.sig),psig:!!D.psig,billed:D.billed});
 function avgOf(d,p){const t=d.subjects.filter(s=>d.E[p.id+'|'+s.id]).map(s=>d.Sc[p.id+'|'+s.id]).filter(v=>v&&v.ca!=null&&v.exam!=null).map(v=>v.ca+v.exam);return t.length?t.reduce((a,b)=>a+b,0)/t.length:null}
 /* ---------- ready-made remarks: put in the pupil's name and the right he/she ---------- */
 // Works for both the class teacher's and the proprietress's remark bank, with no AI and no network.
@@ -120,7 +120,8 @@ async function aInit(){
  S.an=S.an||{cls:((D.classes.find(c=>sectionOf(c.level)==='Primary'&&D.cnt[c.id])||D.classes.find(c=>sectionOf(c.level)==='Primary')||D.classes[0])||{}).id,sid:(chron().pop()||{}).id,cmp:'',mode:'class',pid:''};
 }
 async function aOver(){const [subs,rs]=await Promise.all([q(sb.from('submissions').select('*').eq('session_id',S.asid)),fetchAll(()=>sb.from('roster').select('pupil_id,class_id,status').eq('session_id',S.asid).order('pupil_id'))]);D.subs=subs;D.cnt={};D.pend={};rs.forEach(r=>{if(r.status==='admitted')D.cnt[r.class_id]=(D.cnt[r.class_id]||0)+1;else if(r.status==='pending')D.pend[r.class_id]=(D.pend[r.class_id]||0)+1})}
-async function aLoad(skipOver){const c=D.classes.find(x=>x.id===S.acls);const [,a]=await Promise.all([skipOver?null:aOver(),(c&&S.asid)?loadClass(c.id,S.asid,c.level):null]);D.a=a}
+async function aLoad(skipOver){const c=D.classes.find(x=>x.id===S.acls);const [,a]=await Promise.all([skipOver?null:aOver(),(c&&S.asid)?loadClass(c.id,S.asid,c.level):null]);D.a=a;
+ if(S.asid){try{const r=await sb.from('bills').select('pupil_id').eq('session_id',S.asid);D.billed=new Set((r.data||[]).map(x=>x.pupil_id))}catch(e){D.billed=null}}}
 const IDLE_MS=(Number(C.IDLE_MINUTES)||30)*60000,WARN_MS=IDLE_MS-2*60000;
 let lastAct=Date.now(),lastW=0;
 function touch(){const n=Date.now();lastAct=n;if(n-lastW>10000){lastW=n;try{localStorage.setItem('cnp_last',String(n))}catch(e){}}const w=document.getElementById('idlewarn');if(w&&w.style.display==='block')w.style.display='none'}
@@ -139,7 +140,7 @@ async function boot(){
  const p=await q(sb.from('profiles').select('*').eq('id',session.user.id).single());
  if(p.active===false){await sb.auth.signOut();S.view='login';S.msg='Your account has not been approved yet. Please contact the school admin.';return render()}
  ME=p;
- if(p.role==='admin'){S.view='admin';S.tab='reports';await aInit()}else{S.view='teacher';S.tab='setup';await tInit()}
+ if(p.role==='admin'){S.view='home';S.tab='reports';await aInit()}else if(p.role==='bursar'){S.view='fin';S.ft=S.ft||'fdash';await finLoad()}else{S.view='teacher';S.tab='setup';await tInit()}
  render();
 }
 
@@ -163,7 +164,7 @@ function terminalHTML(r){
  ${r.days_open?`<p>Attendance: <b>${esc(r.days_present||0)}</b> of <b>${esc(r.days_open)}</b> days</p>`:''}
  ${hasB?`<p>${BEH.filter(k=>b[k]).map(k=>k+': <b>'+esc(b[k])+'</b>').join(' · ')}</p>`:''}
  <p><b>Class teacher’s remark:</b> ${esc(r.teacher_remark)}</p><p><b>Proprietress’s remark:</b> ${esc(r.head_remark)}</p>
- <p><b>Fees outstanding:</b> ${naira(r.fees_outstanding)} · <b>Next term begins:</b> ${fdate(r.resume_date)}</p>${sigBlock(r)}</div>`;
+ <p>${feeLine(r)} · <b>Next term begins:</b> ${fdate(r.resume_date)}</p>${sigBlock(r)}</div>`;
 }
 function progressHTML(r){
  return`<div class="rc prog">${headBlock(r,'PROGRESS REPORT')}
@@ -172,7 +173,7 @@ function progressHTML(r){
  <table class="subj"><colgroup><col style="width:30%"><col></colgroup><tr><th>Subjects</th><th>Remarks</th></tr>${r.progress.map(x=>`<tr><td class="sn">${esc(x.subject)}</td><td>${esc(x.remark)}</td></tr>`).join('')}</table>
  ${r.days_open?`<p><b>Attendance:</b> ${esc(r.days_present||0)} of ${esc(r.days_open)} days</p>`:''}
  <p><b>Appearance:</b> ${esc(r.appearance||'')}</p><p><b>General remarks:</b> ${esc(r.teacher_remark)}</p><p><b>Proprietress’s remark:</b> ${esc(r.head_remark)}</p>
- <p><b>Fees outstanding:</b> ${naira(r.fees_outstanding)}</p>${sigBlock(r)}</div>`;
+ <p>${feeLine(r)}</p>${sigBlock(r)}</div>`;
 }
 const reportHTML=r=>`<div class="pw"><div class="paper">${r.section==='Nursery'?progressHTML(r):terminalHTML(r)}</div></div>`;
 
@@ -296,7 +297,7 @@ function tSubmit(){if(needSetup())return needSetup();const d=T.d,L=locked(),sg=d
 /* admin */
 function vAdmin(){
  const t=[['reports','Reports & PINs'],['roster','School roster'],['analytics','Analytics'],['testi','Testimonials'],['activity','Activity log'],['data','Excel data'],['bank','Remark bank'],['sig','Signatures'],['subjects','Subjects'],['teachers','Accounts & classes'],['terms','Terms']];
- return tabs(t)+({reports:aReports,roster:aRoster,analytics:aAnalytics,testi:aTesti,activity:aActivity,data:aData,bank:aBank,sig:aSig,subjects:aSubjects,teachers:aTeachers,terms:aTerms}[S.tab]||aReports)();
+ return navBar()+tabs(t)+({reports:aReports,roster:aRoster,analytics:aAnalytics,testi:aTesti,activity:aActivity,data:aData,bank:aBank,sig:aSig,subjects:aSubjects,teachers:aTeachers,terms:aTerms}[S.tab]||aReports)();
 }
 const tname=id=>((D.profiles||[]).find(p=>p.id===id)||{}).full_name||'';
 const cstat=c=>{const s=(D.subs||[]).find(x=>x.class_id===c.id);return s&&s.status!=='draft'?'submitted':((D.cnt||{})[c.id]?'progress':'')};
@@ -317,7 +318,7 @@ function aReports(){const d=D.a,ses=D.sessions.find(x=>x.id===S.asid)||{},nurA=!
  </div><div class="card"><h3>Class results sheet</h3><p class="mu">Everything the teacher has entered for this class and term.</p>${summaryHTML(d)}</div><div class="card"><h3>Pupils: remarks, fees, reports and PINs</h3>${aiA?aiBatchBar('head'):''}
  ${rows.map(({p,s})=>{const r=d.R[p.id]||{};return`<div class="pup"><b>${esc(p.full_name)}</b> <span class="mu">${esc(p.admission_no)} · class teacher’s remark: ${r.teacher_remark?'✓':'–'} · scores ${s.done}/${s.subs}</span>
  <div class="row"><div><label>Proprietress’s remark</label>${nurA?`<select data-ch="pick" data-kind="proprietress">${bankOpts('proprietress',avgOf(d,p),true)}</select>`:''}<textarea rows="2" data-in="arem" data-ch="arc" data-chk spellcheck="true" lang="en-GB" data-p="${p.id}" data-f="head_remark" style="margin-top:6px">${esc(r.head_remark)}</textarea><div class="chk"></div></div>
- <div><label>Fees outstanding (₦, 0 if none)</label><input type="number" min="0" data-in="arem" data-ch="arc" data-p="${p.id}" data-f="fees_outstanding" value="${r.fees_outstanding==null?'':r.fees_outstanding}"></div>
+ <div><label>Fees outstanding (₦, 0 if none; used only if the pupil has no bill in Financial)</label><input type="number" min="0" data-in="arem" data-ch="arc" data-p="${p.id}" data-f="fees_outstanding" value="${r.fees_outstanding==null?'':r.fees_outstanding}"></div>
  <div><label>Gender</label>${genSel(p,false)}</div><div><label>Date admitted</label><input type="date" data-ch="admdate" data-id="${p.id}" value="${esc(p.admitted_on||'')}" max="${new Date().toISOString().slice(0,10)}"></div><div><label>Parent email (optional)</label><input type="email" data-in="pmail" data-p="${p.id}" value="${esc(p.parent_email)}"></div></div>${aiA?aiBlock(p.id,'head',''):''}
  ${s.miss.length?`<p class="mu">Still needed: ${esc(s.miss.join(', '))}.</p>`:'<p class="ok">Ready to issue.</p>'}
  <div class="row"><div><button data-act="viewrep" data-id="${p.id}" ${s.miss.length?'disabled':''}>View / print report</button></div>
@@ -332,12 +333,12 @@ function aSubjects(){return['Nursery','Primary'].map(sec=>`<div class="card"><h2
  <div class="row"><div><label>Add a ${sec.toLowerCase()} subject</label><input id="ns${sec}"></div><div><button class="p" data-act="addsub" data-sec="${sec}">Add subject</button></div></div>
  <p class="mu">Subjects are switched off, not deleted, so old results stay safe.</p></div>`).join('')}
 function aTeachers(){const tch=D.profiles.filter(p=>p.role==='teacher'),sup=!!ME.is_super;
- const canDel=p=>!p.is_super&&p.id!==ME.id&&(p.role==='teacher'||sup),canReset=p=>p.id!==ME.id&&!p.is_super&&(p.role==='teacher'||sup);
- const kind=p=>p.is_super?'Super admin':p.role==='admin'?'Admin':'Teacher';
+ const canDel=p=>!p.is_super&&p.id!==ME.id&&(p.role!=='admin'||sup),canReset=p=>p.id!==ME.id&&!p.is_super&&(p.role!=='admin'||sup);
+ const kind=p=>p.is_super?'Super admin':p.role==='admin'?'Admin':p.role==='bursar'?'Bursar':'Teacher';
  return`<div class="card"><h2>Create an account</h2><div class="row"><div><label for="tn">Full name</label><input id="tn"></div><div><label for="te">Email</label><input id="te" type="email"></div>
  <div><label for="tp">Starting password (10+ characters)</label><input id="tp" type="text" autocomplete="off"></div>
- <div><label for="tr">Account type</label><select id="tr"><option value="teacher">Teacher</option>${sup?'<option value="admin">Admin (full admin access)</option>':''}</select></div><div><button class="p" data-act="mkaccount">Create account</button></div></div>
- <p class="mu">${sup?'You are the super admin: you can create and delete Teacher and Admin accounts.':'You can create and delete Teacher accounts. Only the super admin manages Admin accounts.'} Give the person the email and password; they can change the password after logging in.</p></div>
+ <div><label for="tr">Account type</label><select id="tr"><option value="teacher">Teacher</option><option value="bursar">Bursar (fees and store only)</option>${sup?'<option value="admin">Admin (full admin access)</option>':''}</select></div><div><button class="p" data-act="mkaccount">Create account</button></div></div>
+ <p class="mu">${sup?'You are the super admin: you can create and delete Teacher, Bursar and Admin accounts.':'You can create and delete Teacher and Bursar accounts. Only the super admin manages Admin accounts.'} Give the person the email and password; they can change the password after logging in.</p></div>
  <div class="card"><h2>Accounts</h2><div class="scroll"><table><tr><th>Name</th><th>Email</th><th>Type</th><th>Last active</th><th></th></tr>${D.profiles.map(p=>`<tr><td>${esc(p.full_name)}</td><td class="mu">${esc(p.email)}</td><td>${kind(p)}</td><td class="mu">${(D.seen||{})[p.id]?esc(alWhen(D.seen[p.id])):'–'}</td><td>${canReset(p)?`<button data-act="resetpw" data-id="${p.id}">Reset password</button> `:''}${canDel(p)?`<button data-act="delaccount" data-id="${p.id}" class="no">Delete</button>`:p.id===ME.id?'<span class="mu">this is you</span>':'<span class="mu">protected</span>'}</td></tr>`).join('')}</table></div>
  <p class="mu">Deleting a teacher unassigns their class. The pupils, scores and remarks they entered are kept.</p></div>
  <div class="card"><h2>Class teachers</h2><div class="scroll"><table><tr><th>Class</th><th>Teacher</th></tr>${D.classes.map(c=>`<tr><td>${esc(clab(c))}</td><td><select data-ch="assign" data-id="${c.id}"><option value="">– none –</option>${opts(tch.map(p=>({v:p.id,t:p.full_name})),c.teacher_id||'')}</select></td></tr>`).join('')}</table></div></div>`}
@@ -748,9 +749,9 @@ window.addEventListener('resize',fitReports);
 function render(){
  $('#who').innerHTML=ME?`<span class="wn">${esc(ME.full_name)} (${ME.is_super?'super admin':ME.role})</span> <span class="wb"><button data-act="pw">Change password</button> <button data-act="logout">Log out</button></span><button class="menub" data-act="menu" aria-label="Menu" aria-expanded="false">☰</button>`:'';
  $('header.top').classList.remove('open');
- const staff=['login','teacher','admin'].includes(S.view)||(S.view==='report'&&S.from==='admin');
+ const staff=['login','teacher','admin','home','fin'].includes(S.view)||(S.view==='report'&&S.from==='admin');
  $('#foot').innerHTML=staff?`This portal is powered by ${esc(C.POWERED_BY)}. For technical problems, contact ${esc(C.TECH_SUPPORT)} (staff only).`:`Powered by ${esc(C.POWERED_BY)}`;
- const v={login:vLogin,report:vReport,teacher:vTeacher,admin:vAdmin,doc:vDoc}[S.view];
+ const v={login:vLogin,report:vReport,teacher:vTeacher,admin:vAdmin,doc:vDoc,home:vHome,fin:vFin}[S.view];
  app.innerHTML=(S.msg?`<div class="msg noprint ${S.bad?'bad':''}" role="status">${esc(S.msg)}</div>`:'')+v();
  document.querySelectorAll('[data-chk]').forEach(showChk);fitReports();labelTables();centreTab();stripArrows();
 }
@@ -780,7 +781,7 @@ try{PHONE.addEventListener('change',()=>{if((S.view==='teacher'&&['subjects','sc
 
 /* ---------- actions ---------- */
 const val=id=>$('#'+id).value.trim();
-async function reload(){if(ME.role==='admin')await aLoad();else await tInit()}
+async function reload(){if(S.view==='fin'||ME.role==='bursar')await finLoad();else if(ME.role==='admin')await aLoad();else await tInit()}
 function askPassword(msg){return new Promise(res=>{const d=document.createElement('dialog');if(!d.showModal){res(prompt(msg));return}
  d.innerHTML=`<form method="dialog"><p>${esc(msg)}</p><input type="password" autocomplete="new-password" minlength="10" aria-label="Password"><p class="mu">At least 10 characters.</p><div class="row"><button value="cancel">Cancel</button><button class="p" value="ok">OK</button></div></form>`;
  document.body.appendChild(d);const i=d.querySelector('input');d.addEventListener('close',()=>{const v=d.returnValue==='ok'?i.value:null;d.remove();res(v)});d.showModal();i.focus()})}
@@ -888,8 +889,8 @@ function aiAcceptAll(f){const s=f==='subject'?T.subj:'',keys=Object.keys(T.ai||{
  T.aib={f,msg:n+' remark'+(n===1?'':'s')+' updated.'+(skip?' '+skip+' skipped because the remark was changed after the AI read it: accept those one by one.':''),bad:false};aiBatchPaint()}
 function logEvent(action,detail){try{Promise.resolve(sb.rpc('log_client_event',{p_action:action,p_detail:detail||null})).catch(()=>{})}catch(e){}}
 async function logEventWait(action,detail){try{await Promise.race([Promise.resolve(sb.rpc('log_client_event',{p_action:action,p_detail:detail||null})),new Promise(r=>setTimeout(r,1500))])}catch(e){}}
-const ALOG_LABEL={LOGIN:'Logged in',LOGOUT:'Logged out',IDLE_LOGOUT:'Logged out automatically (inactive)',ACCOUNT_CREATED:'Created an account',ACCOUNT_PASSWORD_RESET:'Reset a password',ACCOUNT_DELETED:'Deleted an account',ACCOUNT_RIGHTS_CHANGED:'Account rights changed',SCORES_ENTERED:'Entered or changed scores',SUBJECTS_CHANGED:'Changed subjects taken',PROGRESS_REMARKS_EDITED:'Edited Nursery subject remarks',REMARKS_EDITED:'Edited remarks or attendance',ADMIN_REMARK_OR_FEES_EDITED:'Edited proprietress’s remark or fees',CLASS_SUBMITTED:'Submitted the class results',CLASS_UNLOCKED:'Unlocked a class for corrections',PUPIL_ADDED:'Added pupils',PUPIL_DELETED:'Deleted a pupil permanently',PUPIL_DETAILS_EDITED:'Edited pupil details',PUPIL_NAME_CORRECTED:'Corrected a pupil’s name',PUPIL_PLACED_WAITING:'Placed pupils to wait for their teacher',PUPIL_ADMITTED:'Admitted pupils',PUPIL_REMOVED:'Removed pupils from a class',PIN_ISSUED:'Issued a parent PIN',PARENT_REPORT_OPENED:'A parent opened a report',PARENT_REPORT_VIEWED:'A parent opened a report with a PIN',PARENT_PIN_FAILED:'Failed parent PIN attempt',PUPIL_GENDER_SET:'Set a pupil’s gender',PUPIL_READMITTED:'Re-admitted a pupil by admission number',PUPIL_REACTIVATED:'Marked a pupil as attending again',PUPIL_DEACTIVATED:'Marked a pupil as no longer attending',AI_HEAD_REMARK_ACCEPTED:'Accepted an AI proprietress’s remark',AI_HEAD_REMARK_EDITED:'Edited, then used, an AI proprietress’s remark',AI_HEAD_REMARK_REJECTED:'Rejected an AI proprietress’s remark',REPORT_VIEWED:'Viewed a report card',REPORTS_PRINTED:'Printed class reports',CLASS_TEACHER_CHANGED:'Changed a class teacher',TERM_CREATED:'Created a term',ROSTER_LOCK_CHANGED:'Locked or unlocked the roster',TERM_DATES_CHANGED:'Changed term dates',SUBJECTS_EDITED:'Edited the subject list',REMARK_BANK_EDITED:'Edited the remark bank',SIGNATURE_CHANGED:'Changed the proprietress’s signature',TEACHER_SIGNATURE_UPDATED:'Teacher signature added or changed',AI_REQUEST:'Used the AI editor',AI_REQUEST_FAILED:'AI editor request failed',AI_SUGGESTION_ACCEPTED:'Accepted an AI suggestion',AI_SUGGESTION_EDITED:'Edited, then used, an AI suggestion',AI_SUGGESTION_REJECTED:'Rejected an AI suggestion',EXCEL_EXPORT:'Exported data to Excel',EXCEL_IMPORT:'Imported data from Excel',ACTIVITY_LOG_EXPORTED:'Exported the activity log',ACTIVITY_LOG_PURGED:'Cleared old activity log lines'};
-const ALOG_CATS=[['session','Sign-ins'],['account','Accounts'],['results','Scores and results'],['remarks','Remarks'],['pupils','Pupils'],['roster','Roster'],['reports','Reports and PINs'],['settings','Settings'],['ai','AI editor'],['data','Excel']];
+const ALOG_LABEL={BILLS_CREATED:'Created bills',BILL_CHANGED:'Changed a bill',DISCOUNT_SET:'Gave a discount',BILL_DELETED:'Deleted a bill',PAYMENT_RECEIVED:'Received a payment',RECEIPT_VOIDED:'Cancelled a receipt',FEES_MOVED:'Moved imported fees to another pupil',PURCHASE_RECORDED:'Received stock',SALE_RECORDED:'Sold from the store',ISSUE_RECORDED:'Issued from the store',ADJUST_RECORDED:'Corrected a stock count',STOCK_ENTRY_VOIDED:'Cancelled a stock entry',LOGIN:'Logged in',LOGOUT:'Logged out',IDLE_LOGOUT:'Logged out automatically (inactive)',ACCOUNT_CREATED:'Created an account',ACCOUNT_PASSWORD_RESET:'Reset a password',ACCOUNT_DELETED:'Deleted an account',ACCOUNT_RIGHTS_CHANGED:'Account rights changed',SCORES_ENTERED:'Entered or changed scores',SUBJECTS_CHANGED:'Changed subjects taken',PROGRESS_REMARKS_EDITED:'Edited Nursery subject remarks',REMARKS_EDITED:'Edited remarks or attendance',ADMIN_REMARK_OR_FEES_EDITED:'Edited proprietress’s remark or fees',CLASS_SUBMITTED:'Submitted the class results',CLASS_UNLOCKED:'Unlocked a class for corrections',PUPIL_ADDED:'Added pupils',PUPIL_DELETED:'Deleted a pupil permanently',PUPIL_DETAILS_EDITED:'Edited pupil details',PUPIL_NAME_CORRECTED:'Corrected a pupil’s name',PUPIL_PLACED_WAITING:'Placed pupils to wait for their teacher',PUPIL_ADMITTED:'Admitted pupils',PUPIL_REMOVED:'Removed pupils from a class',PIN_ISSUED:'Issued a parent PIN',PARENT_REPORT_OPENED:'A parent opened a report',PARENT_REPORT_VIEWED:'A parent opened a report with a PIN',PARENT_PIN_FAILED:'Failed parent PIN attempt',PUPIL_GENDER_SET:'Set a pupil’s gender',PUPIL_READMITTED:'Re-admitted a pupil by admission number',PUPIL_REACTIVATED:'Marked a pupil as attending again',PUPIL_DEACTIVATED:'Marked a pupil as no longer attending',AI_HEAD_REMARK_ACCEPTED:'Accepted an AI proprietress’s remark',AI_HEAD_REMARK_EDITED:'Edited, then used, an AI proprietress’s remark',AI_HEAD_REMARK_REJECTED:'Rejected an AI proprietress’s remark',REPORT_VIEWED:'Viewed a report card',REPORTS_PRINTED:'Printed class reports',CLASS_TEACHER_CHANGED:'Changed a class teacher',TERM_CREATED:'Created a term',ROSTER_LOCK_CHANGED:'Locked or unlocked the roster',TERM_DATES_CHANGED:'Changed term dates',SUBJECTS_EDITED:'Edited the subject list',REMARK_BANK_EDITED:'Edited the remark bank',SIGNATURE_CHANGED:'Changed the proprietress’s signature',TEACHER_SIGNATURE_UPDATED:'Teacher signature added or changed',AI_REQUEST:'Used the AI editor',AI_REQUEST_FAILED:'AI editor request failed',AI_SUGGESTION_ACCEPTED:'Accepted an AI suggestion',AI_SUGGESTION_EDITED:'Edited, then used, an AI suggestion',AI_SUGGESTION_REJECTED:'Rejected an AI suggestion',EXCEL_EXPORT:'Exported data to Excel',EXCEL_IMPORT:'Imported data from Excel',ACTIVITY_LOG_EXPORTED:'Exported the activity log',ACTIVITY_LOG_PURGED:'Cleared old activity log lines'};
+const ALOG_CATS=[['session','Sign-ins'],['account','Accounts'],['results','Scores and results'],['remarks','Remarks'],['pupils','Pupils'],['roster','Roster'],['reports','Reports and PINs'],['settings','Settings'],['ai','AI editor'],['data','Excel'],['finance','Fees and receipts'],['store','Store']];
 const alWhen=s=>s?new Date(s).toLocaleString('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
 const alTime=s=>s?new Date(s).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
 const uaShort=u=>{if(!u)return'';const b=/SamsungBrowser\//.test(u)?'Samsung Internet':/OPR\/|Opera/.test(u)?'Opera':/Edg\//.test(u)?'Edge':/Firefox\/|FxiOS/.test(u)?'Firefox':/CriOS\//.test(u)?'Chrome':/Chrome\//.test(u)?'Chrome':/Safari\//.test(u)?'Safari':'Browser';
@@ -1209,4 +1210,4 @@ document.addEventListener('click',e=>{const h=document.querySelector('header.top
 // score boxes: Enter (or "Next" on a phone keypad) moves to the next box: CA, Exam, then the next pupil
 app.addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t||!t.classList||!t.classList.contains('sc'))return;e.preventDefault();
  const all=[...app.querySelectorAll('input.sc:not(:disabled)')],nx=all[all.indexOf(t)+1];if(nx){nx.focus();nx.select&&nx.select()}else t.blur()});
-boot();
+if(document.readyState==='complete')boot();else window.addEventListener('load',()=>boot());
