@@ -6,7 +6,7 @@
 const { JSDOM } = require('jsdom'); const fs = require('fs'); const path = require('path');
 const root = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '');
-const JS = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+const JS = fs.readFileSync(path.join(root, 'app.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'finance.js'), 'utf8');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let ok = true, n = 0; const A = (name, c) => { n++; console.log((c ? 'PASS ' : 'FAIL ') + name); if (!c) ok = false; };
 

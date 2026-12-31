@@ -432,3 +432,44 @@ Checks: `tests/db-update15.test.sql` (in `tests/run-db-tests.sh`) and `node test
 **3rd Term:** the 3rd Term still uses the fee tracker's amounts. Check them on Fee setup before creating 3rd Term bills (a fee with a different amount in one term can be added again with only that term ticked).
 
 Checks: `tests/db-update16.test.sql` (in `tests/run-db-tests.sh`), `node tests/finance.test.js`, `node tests/finance-ai.test.js`. The import is rebuilt from the workbooks with `python3 tools/make-fee-import.py`.
+
+## Fee schedules, 80 mm receipts, bills, old debts, families, charts and promotion (update 17)
+
+**Install:** run `supabase/update-17-fee-lines-debts-families-promotion.sql` once in Supabase SQL Editor (after update 16, the import and the 2nd Term fees). Then push `app.js`, `finance.js`, `style.css` and `api/finance-ai.js`. The last lines of the SQL show the 2nd Term totals; they do not change.
+
+**Fees**
+- "Maintenance & Utility" is no longer one fee: every term that had it now has Maintenance and Utility (₦2,000 + ₦3,000 for new and returning pupils, ₦1,000 + ₦1,500 for staff children). Bills already created have the line split the same way; no total changes.
+- Every fee has a category (the admin can add categories on Fee setup) and a **parents' line**. Tuition, Printing, Exam Fee, Medical, Maintenance and Utility are "Core School Fees"; Sports Levy and Club Fee are "Co-curricular Fees". A new kind of fee is added in the empty last row of Fee setup.
+- **Two fee schedules:** *For parents* joins the fees of each parents' line into one line and joins class columns with the same amounts; *Management* shows every fee for returning, new and staff-child pupils with a summary.
+- **Once per family:** the Borehole Levy is charged to one child of a family. Link brothers and sisters on the pupil's page (Receive payment); the levy comes off the later bill, and a family that paid it before the portal can be ticked.
+
+**Old debts and balances**
+- Bursar and admin type what a pupil owed before the portal, term by term, from the manual records (Old debts tab, class by class, or on the pupil's page). Only the admin can cancel an entry typed wrongly.
+- Balances are now a running account: payments clear the oldest debt first (old debts, then earlier terms, then this term), and an overpayment counts towards the next term. Report cards use the same figures.
+- **Bill:** on a pupil's page, *Print bill* (parents' lines) or *Print bill (full breakdown)*: name, admission number, class, session, term, this term's fees, what was still owed when the term began, payments so far and the total to pay. The Bills tab prints the bills of a whole class.
+- **Lifetime:** each pupil's page shows the financial history at Comence (every term billed, paid and the running balance, with a chart); *Print lifetime statement*.
+
+**Receipts:** 80 mm, like a supermarket receipt, with the badge as a watermark and the amount in words. *Print receipt (80 mm)* on a computer with a USB or Bluetooth thermal printer installed; on Android, install the free RawBT app once, pair the printer in it and use *Bluetooth printer: Android (RawBT app)*; *connect directly* works in Chrome with most Bluetooth Low Energy printers; *Save or share as PDF* makes an 80 mm PDF to send on WhatsApp. Store sales receipts use the same format. Fee schedules, bills, statements and lists carry the badge watermark and can also be saved or shared as PDF.
+
+**Charts:** the Overview and the AI analyst show billed and collected term by term, the share collected by term, session by session, by class compared with the term before, money received month by month and payment methods (each with a table view). The AI analyst is given the same term and session comparisons.
+
+**Pupils roster** for the bursar and admin in Financial (read-only): admission number, gender, date of birth, class, pupil type, brothers and sisters, outstanding; printable.
+
+**Class teachers and promotion**
+- Only the super admin assigns class teachers. Teachers can no longer pick a class.
+- At the end of the session the super admin opens Academics > School roster, chooses the new 1st Term and "take pupils from" the 3rd Term, and decides for each pupil: **Promote**, **Repeat**, **Graduate** (Primary 6) or **Left**. The list shows name, admission number, date of birth and the class completed. The super admin may also place a pupil straight into a class.
+- Promoted and repeating pupils wait in a pool for their new class level. Any class teacher of that level (for example Primary 4 Niger or Primary 4 Limpopo) sees them on the Pupils tab and admits them; once one class admits a pupil, the others see the pupil greyed out as taken. Unlock the roster for the new term so teachers can admit.
+
+Checks: `tests/db-update17.test.sql` (in `tests/run-db-tests.sh`), `node tests/finance.test.js`, `node tests/promotion.test.js`, `node tests/finance-ai.test.js`.
+
+## Fees set term by term (update 18)
+
+Run `supabase/update-18-fees-per-term.sql` once (after update 17), then push `finance.js`, `app.js` and `style.css`. No fee or bill changes when you run it.
+
+Fee setup now shows one session and one term at a time (1st, 2nd or 3rd Term buttons). Changing a fee there changes it for that term only: if the same fee was also charged in other terms, those terms keep their amount (for example 1st Term Tuition ₦25,000 and 2nd Term Tuition ₦23,600). A new fee is charged in the chosen term, or in all three terms if ticked. "Remove from this term" stops a fee in that term only. "Copy the … fees to" copies one term's fees into another term of the same session. Fees never carry into a new session by themselves; use "Copy all fees from the previous session" and check each term.
+
+Checks: `tests/db-update18.test.sql`, `node tests/finance.test.js`.
+
+## 1st and 2nd Term fees for 2026/2027
+
+Run `supabase/fees-1st-2nd-term-2026-2027.sql` once, after updates 17 and 18. It replaces the 2026/2027 fees with the 1st Term fees (the fee tracker's amounts, as billed) and the 2nd Term fees (the approved schedules), each set for its own term. The 3rd Term is left empty except the optional Graduation Fee; set it on Fee setup before the 3rd Term starts. Bills already created do not change. The last lines show the totals by term, class and pupil type. On a new database it can be run instead of `fees-2nd-term-2026-2027.sql`.

@@ -4,7 +4,7 @@ const { JSDOM } = require('jsdom'); const fs = require('fs'); const path = requi
 const root = path.join(__dirname, '..');
 const SUPA = process.env.SUPABASE_UMD || '/tmp/sb/package/dist/umd/supabase.js';
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace(/<script[^>]*src=[^>]*><\/script>/g, '');
-const APP = fs.readFileSync(path.join(root, 'app.js'), 'utf8'), LIB = fs.readFileSync(SUPA, 'utf8');
+const APP = fs.readFileSync(path.join(root, 'app.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'finance.js'), 'utf8'), LIB = fs.readFileSync(SUPA, 'utf8');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let ok = true, n = 0; const A = (name, c) => { n++; console.log((c ? 'PASS ' : 'FAIL ') + name); if (!c) ok = false; };
 

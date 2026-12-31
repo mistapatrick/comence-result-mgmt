@@ -26,7 +26,7 @@ const recent = new Map();
 const SYSTEM_FEES = `You are the finance analyst for a small nursery and primary school in Kaduna, Nigeria. You are given facts about school fee billing and payments for one term, and for earlier terms. Write for the proprietress and the bursar: plain, short, practical British English, amounts in naira written like ₦1,234,000.
 Rules: use ONLY the numbers in the facts; do not calculate new numbers except simple differences you can see; never invent causes, names or dates; say when something cannot be told from the facts. No more than 6 findings and 5 actions.
 Return JSON only: {"summary": "2-3 sentences", "findings": [{"title": "...", "detail": "..."}], "actions": ["..."], "watch": ["..."]}.
-Cover: how much has been collected against what was billed; which classes pay best and worst; how many pupils have paid nothing, part or all; arrears carried from earlier terms; whether instalment plans are being kept; how payments came in over time and by method; and what the bursar should do next (for example, which classes to follow up first).`;
+Cover: how much has been collected against what was billed; how this term compares with earlier terms and sessions (use term_by_term, by_session and each class's percent_collected_previous_term; the changes are already worked out); which classes pay best and worst; how many pupils have paid nothing, part or all; arrears carried from earlier terms; whether instalment plans are being kept; how payments came in over time and by method; and what the bursar should do next (for example, which classes to follow up first).`;
 const SYSTEM_STORE = `You are the store analyst for a small nursery and primary school in Kaduna, Nigeria. You are given facts about the school store: items, stock on hand, reorder levels, purchases, sales to pupils and parents, and issues to teachers and cleaners. Write for the proprietress and the bursar: plain, short, practical British English, amounts in naira written like ₦12,000.
 Rules: use ONLY the numbers in the facts; do not calculate new numbers except simple differences you can see; never invent causes, names or dates; say when something cannot be told from the facts. No more than 6 findings and 5 actions.
 Return JSON only: {"summary": "2-3 sentences", "findings": [{"title": "...", "detail": "..."}], "actions": ["..."], "watch": ["..."]}.
@@ -89,10 +89,11 @@ async function feeFacts(get, sid) {
   const cur = sessions.find(s => s.id === sid);
   if (!cur) return null;
   const key = s => s.year + s.term, earlier = new Set(sessions.filter(s => key(s) < key(cur)).map(s => s.id));
-  const [bills, pays, fin] = await Promise.all([
+  const [bills, pays, fin, debts] = await Promise.all([
     get('bills?select=pupil_id,session_id,class_label,pupil_type,total,discount'),
     get('payments?voided=eq.false&select=pupil_id,session_id,amount,method,paid_on'),
-    get('pupil_fin?select=pupil_id,payment_plan')]);
+    get('pupil_fin?select=pupil_id,payment_plan'),
+    get('fin_old_debts?voided=eq.false&select=pupil_id,amount').catch(() => [])]);
   const cb = bills.filter(x => x.session_id === sid);
   if (!cb.length) return null;
   const paid = {}; pays.forEach(p => { const k = p.pupil_id + p.session_id; paid[k] = (paid[k] || 0) + p.amount; });
@@ -110,13 +111,33 @@ async function feeFacts(get, sid) {
   Object.values(byClass).forEach(c => { c.percent_collected = c.billed ? Math.round(100 * c.paid / c.billed) : 0; });
   tot.percent_collected = tot.billed ? Math.round(100 * tot.paid / tot.billed) : 0;
   tot.pupils_billed = cb.length;
-  let arrears = 0, arrearsPupils = new Set();
-  bills.filter(x => earlier.has(x.session_id)).forEach(x => { const o = x.total - (paid[x.pupil_id + x.session_id] || 0); if (o > 0) { arrears += o; arrearsPupils.add(x.pupil_id); } });
+  // arrears: what is left of old debts and earlier terms' bills after every payment up to this term (oldest debt cleared first)
+  const upto = new Set([...earlier, sid]), charge = {}, paidUpto = {};
+  debts.forEach(d => { charge[d.pupil_id] = (charge[d.pupil_id] || 0) + d.amount; });
+  bills.filter(x => earlier.has(x.session_id)).forEach(x => { charge[x.pupil_id] = (charge[x.pupil_id] || 0) + x.total; });
+  pays.filter(p => upto.has(p.session_id)).forEach(p => { paidUpto[p.pupil_id] = (paidUpto[p.pupil_id] || 0) + p.amount; });
+  let arrears = 0, arrearsPupils = 0;
+  Object.keys(charge).forEach(pid => { const o = charge[pid] - (paidUpto[pid] || 0); if (o > 0) { arrears += o; arrearsPupils++; } });
+  // the same figures for every term, and for each session, so the AI can compare
+  const termStat = s => { const tb = bills.filter(x => x.session_id === s.id); let bl = 0, pd = 0, full = 0;
+    tb.forEach(x => { const p = paid[x.pupil_id + s.id] || 0; bl += x.total; pd += Math.min(p, x.total); if (p >= x.total) full++; });
+    return { term: s.term + ' ' + s.year, year: s.year, pupils_billed: tb.length, billed: bl, collected: pd, percent_collected: bl ? Math.round(100 * pd / bl) : 0, fully_paid: full }; };
+  const withBills = sessions.filter(s => bills.some(x => x.session_id === s.id)).sort((a, b) => key(a) < key(b) ? -1 : 1);
+  const trend = withBills.map(termStat);
+  trend.forEach((t, i) => { if (i) { t.change_in_percent_points_from_previous_term = t.percent_collected - trend[i - 1].percent_collected; t.change_in_billed_from_previous_term = t.billed - trend[i - 1].billed; } });
+  const bySession = {}; trend.forEach(t => { const y = bySession[t.year] = bySession[t.year] || { terms: 0, billed: 0, collected: 0 }; y.terms++; y.billed += t.billed; y.collected += t.collected; });
+  Object.values(bySession).forEach(y => { y.percent_collected = y.billed ? Math.round(100 * y.collected / y.billed) : 0; });
+  const prevS = withBills.filter(s => key(s) < key(cur)).pop();
+  if (prevS) {
+    const pc = {}; bills.filter(x => x.session_id === prevS.id).forEach(x => { const c = pc[x.class_label] = pc[x.class_label] || { b: 0, p: 0 }; c.b += x.total; c.p += Math.min(paid[x.pupil_id + prevS.id] || 0, x.total); });
+    Object.entries(byClass).forEach(([k, c]) => { if (pc[k] && pc[k].b) { c.percent_collected_previous_term = Math.round(100 * pc[k].p / pc[k].b); c.change_in_percent_points = c.percent_collected - c.percent_collected_previous_term; } });
+  }
   const tp = pays.filter(p => p.session_id === sid), byMethod = {}, byMonth = {};
   tp.forEach(p => { byMethod[p.method] = (byMethod[p.method] || 0) + p.amount; const m = p.paid_on.slice(0, 7); byMonth[m] = (byMonth[m] || 0) + p.amount; });
   const advance = pays.filter(p => !earlier.has(p.session_id) && p.session_id !== sid && key(sessions.find(s => s.id === p.session_id) || cur) > key(cur)).reduce((a, p) => a + p.amount, 0);
   return { term: cur.term + ' ' + cur.year, totals: tot, by_class: byClass, by_payment_plan: byPlan,
-    arrears_from_earlier_terms: { amount: arrears, pupils: arrearsPupils.size }, receipts_this_term: tp.length,
+    arrears_from_earlier_terms: { amount: arrears, pupils: arrearsPupils, old_debts_entered_before_the_portal: debts.reduce((a, d) => a + d.amount, 0) },
+    term_by_term: trend, by_session: bySession, previous_term: prevS ? prevS.term + ' ' + prevS.year : null, receipts_this_term: tp.length,
     collected_by_method: byMethod, collected_by_month: byMonth, paid_in_advance_for_later_terms: advance };
 }
 

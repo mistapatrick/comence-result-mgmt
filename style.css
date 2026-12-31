@@ -359,3 +359,63 @@ table.fset details summary{cursor:pointer;max-width:200px}
 .docs .rsign .sl{border-top:1.4px solid #222;padding-top:3px;min-width:200px;font-weight:700}
 @media (max-width:720px){.homegrid{grid-template-columns:1fr}.homecard{min-height:0;padding:16px}}
 @media print{.navbar{display:none!important}}
+
+/* ===== update 17: watermark, 80 mm receipts, bills, charts ===== */
+.docs .dpage{position:relative;overflow:hidden}
+.docs .wmk{position:absolute;left:50%;top:50%;width:62%;max-width:520px;transform:translate(-50%,-50%);opacity:.07;pointer-events:none;z-index:0}
+.docs .dpage>*:not(.wmk),.docs .thermal>*:not(.wmk){position:relative;z-index:1}
+.docs table.dtab th{background:rgba(232,236,244,.8)}
+.docs table.dtab tr.sub td{background:rgba(243,245,250,.75)}
+.docs table.dtab tr.sec td{background:rgba(250,246,232,.8);color:#1c2b5a}
+.docs table.grand{margin-top:6px}
+.docs .thermal{position:relative;overflow:hidden;width:80mm;max-width:100%;box-sizing:border-box;margin:0 auto 18px;padding:4mm 3.5mm;background:#fff;color:#000;font-family:'Courier New',Courier,monospace;font-size:12px;line-height:1.35;box-shadow:var(--sh);border-radius:6px}
+.docs .thermal .wmk{width:88%;top:46%;opacity:.08}
+.docs .thermal .tc{text-align:center}
+.docs .thermal .tlogo{height:46px;display:block;margin:0 auto 3px}
+.docs .thermal .tname{font-weight:700;font-size:13.5px;font-family:Georgia,serif}
+.docs .thermal .tsm{font-size:10.5px}
+.docs .thermal .ttl{margin-top:5px;font-weight:700;letter-spacing:2px;text-transform:uppercase}
+.docs .thermal hr{border:0;border-top:1px dashed #000;margin:5px 0}
+.docs .thermal .tl{display:flex;justify-content:space-between;gap:8px}
+.docs .thermal .tl span:last-child{text-align:right;font-weight:600}
+.docs .thermal .tb{font-weight:700}
+.docs .thermal .tamt{display:flex;justify-content:space-between;align-items:baseline;font-weight:700}
+.docs .thermal .tamt b{font-size:18px}
+.docs .thermal .tsig{border-top:1px solid #000;margin:22px 0 6px;padding-top:2px;font-size:10.5px}
+.docs.pdfmode{width:1000px}
+.docs.pdfmode .dpage{box-shadow:none;border-radius:0;max-width:none}
+.docs.pdfmode .thermal{box-shadow:none;border-radius:0;margin:0}
+.docs.pdfmode table.dtab{display:table;white-space:normal}
+@media print{
+ .docs .wmk{position:fixed;top:50%;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ .docs .thermal .wmk{position:absolute}
+ .docs .thermal{box-shadow:none;border-radius:0}
+ .docs .dpage.bill+.dpage.bill{break-before:page;page-break-before:always}
+}
+/* charts */
+:root{--s1:#257de0;--s2:#f47230;--surf:#fff}
+svg.viz{width:100%;height:auto;display:block;font-family:system-ui,-apple-system,'Segoe UI',sans-serif}
+svg.viz .gl{stroke:#e3e6ec;stroke-width:1}
+svg.viz .bl{stroke:#9aa1ad;stroke-width:1}
+svg.viz .ax{fill:#666;font-size:11px}
+svg.viz .vl{fill:#191919;font-size:11px;font-weight:600}
+svg.viz .lg{fill:#191919;font-size:12px}
+svg.viz path:hover,svg.viz rect:hover{opacity:.8}
+.chartbox details{margin-top:6px}
+.docs .chartbox svg.viz{max-width:640px}
+.pool .taken{opacity:.5}
+.pool .taken td{text-decoration:none}
+.chip .lnk{border:0;background:none;color:var(--acc,#1c4bb0);text-decoration:underline;padding:0 2px;cursor:pointer;font:inherit}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s1:#338ced;--s2:#e76624;--surf:#182130}
+ :root:not([data-theme="light"]) svg.viz .ax{fill:#9c9c9c}:root:not([data-theme="light"]) svg.viz .vl,:root:not([data-theme="light"]) svg.viz .lg{fill:#efefef}
+ :root:not([data-theme="light"]) svg.viz .gl{stroke:#2c3748}:root:not([data-theme="light"]) svg.viz .bl{stroke:#56637a}}
+:root[data-theme="dark"]{--s1:#338ced;--s2:#e76624;--surf:#182130}
+:root[data-theme="dark"] svg.viz .ax{fill:#9c9c9c}:root[data-theme="dark"] svg.viz .vl,:root[data-theme="dark"] svg.viz .lg{fill:#efefef}:root[data-theme="dark"] svg.viz .gl{stroke:#2c3748}
+.docs svg.viz{--s1:#257de0;--s2:#f47230;--surf:#fff}
+.docs svg.viz .ax{fill:#666!important}.docs svg.viz .vl,.docs svg.viz .lg{fill:#191919!important}.docs svg.viz .gl{stroke:#e3e6ec!important}.docs svg.viz .bl{stroke:#9aa1ad!important}
+/* update 18: fee setup */
+table.fset select{min-width:96px;max-width:130px}
+table.fset input.w{min-width:100px}
+table.fset input[type=number]{min-width:74px;max-width:96px}
+table.fset td.mu{min-width:120px;font-size:13px}
+.bar-btns .chip.on{color:#fff;border-color:var(--g3);background:linear-gradient(180deg,var(--g1),var(--g3))}

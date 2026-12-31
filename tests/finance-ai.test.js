@@ -42,7 +42,8 @@ const call = body => new Promise(res => { const r = { h: {}, setHeader() {}, sta
   A('the bursar gets a fees analysis', r.code === 200 && r.j.ok && /₦80,000 of ₦160,000/.test(r.j.summary));
   const sent = st.sent[0];
   A('the facts sent to the AI have class totals but no pupil IDs or names', /Primary 1A/.test(sent) && !/p1|p2|p3/.test(sent.replace(/Primary 1A|Playgroup A/g, '')));
-  A('the facts include arrears from earlier terms (45,000 - 40,000 = 5,000)', /"arrears_from_earlier_terms":\{"amount":5000,"pupils":1\}/.test(sent));
+  A('arrears use the running account: the 5,000 left from last term is cleared first by this term\'s 50,000', /"arrears_from_earlier_terms":\{"amount":0,"pupils":0,/.test(sent));
+  A('the facts compare terms: the earlier term and this term, with the change in collection rate worked out', /"term_by_term":\[\{[^\]]*\},\{[^\]]*"change_in_percent_points_from_previous_term"/.test(sent) && /"by_session"/.test(sent));
   A('the facts count fully paid, part paid and paid nothing (1, 1, 1)', /"fully_paid":1,"part_paid":1,"nothing_paid":1/.test(sent));
   A('a finding with a number not in the facts is thrown away', r.j.findings.length === 1 && r.j.findings[0].title === 'Primary 1A pays best');
   A('an action with an invented number is thrown away too', r.j.actions.length === 1 && /Playgroup A/.test(r.j.actions[0]));
